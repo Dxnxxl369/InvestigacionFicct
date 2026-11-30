@@ -40,6 +40,7 @@ class CrearEditarTareaModal {
 
     bool esGrupal = tareaExistente?.esGrupal ?? false;
     bool habilitada = tareaExistente?.habilitada ?? true;
+    bool publicarEnBiblioteca = tareaExistente?.publicarEnBiblioteca ?? false;
 
     showLiquidGlassModalBottomSheet(
       context: context,
@@ -286,6 +287,15 @@ class CrearEditarTareaModal {
                     onChanged: (val) => setSheetState(() => habilitada = val),
                   ),
 
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: publicarEnBiblioteca,
+                    activeColor: Colors.indigo,
+                    title: const Text('Publicar en Biblioteca al finalizar', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                    subtitle: const Text('Sus entregas PDF se publicarán en la Biblioteca Virtual al archivar el área.', style: TextStyle(fontSize: 11)),
+                    onChanged: (val) => setSheetState(() => publicarEnBiblioteca = val),
+                  ),
+
                   const SizedBox(height: 20),
 
                   // Botones Guardar
@@ -342,6 +352,7 @@ class CrearEditarTareaModal {
                               'puntajeMaximo': double.tryParse(puntajeCtrl.text.trim()) ?? 100.0,
                               'esGrupal': esGrupal,
                               'habilitada': habilitada,
+                              'publicarEnBiblioteca': publicarEnBiblioteca,
                             };
 
                             bool ok;

@@ -12,16 +12,19 @@ class TabModulosYTareas extends StatelessWidget {
   final bool isDocente;
   final bool isJurado;
   final bool isAdmin;
+  final bool modoEdicion;
   final Function(int) onOpenSpeedGrader;
   final Function(TareaModel) onOpenTarea;
   final Function(TareaModel) onShowAdminSupervision;
   final VoidCallback onCrearModulo;
   final Function(ModuloModel) onEditarModulo;
   final Function(ModuloModel)? onEliminarModulo;
+  final Function(ModuloModel)? onToggleModuloActivo;
   final Function({int? moduloId}) onCrearTarea;
   final Function(TareaModel) onEditarTarea;
   final Function(TareaModel)? onEliminarTarea;
   final Function(int) onToggleHabilitarTarea;
+  final Function(int)? onTogglePublicarBiblioteca;
   final VoidCallback onSwitchToGruposTab;
 
   const TabModulosYTareas({
@@ -32,16 +35,19 @@ class TabModulosYTareas extends StatelessWidget {
     required this.isDocente,
     required this.isJurado,
     required this.isAdmin,
+    this.modoEdicion = false,
     required this.onOpenSpeedGrader,
     required this.onOpenTarea,
     required this.onShowAdminSupervision,
     required this.onCrearModulo,
     required this.onEditarModulo,
     this.onEliminarModulo,
+    this.onToggleModuloActivo,
     required this.onCrearTarea,
     required this.onEditarTarea,
     this.onEliminarTarea,
     required this.onToggleHabilitarTarea,
+    this.onTogglePublicarBiblioteca,
     required this.onSwitchToGruposTab,
   });
 
@@ -49,6 +55,9 @@ class TabModulosYTareas extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDocenteOAdmin = isDocente || isAdmin;
     final isDocenteOJurado = isDocente || isJurado;
+    final modulosVisibles = (isDocenteOAdmin && modoEdicion)
+        ? modulos
+        : modulos.where((m) => m.activo).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -183,7 +192,7 @@ class TabModulosYTareas extends StatelessWidget {
         ],
 
         // Módulos temáticos del aula virtual
-        if (modulos.isEmpty)
+        if (modulosVisibles.isEmpty)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(28),
@@ -191,12 +200,22 @@ class TabModulosYTareas extends StatelessWidget {
                 children: [
                   const Icon(Icons.folder_open_rounded, size: 40, color: AppTheme.inkFaint),
                   const SizedBox(height: 12),
-                  const Text('No hay módulos de aprendizaje publicados aún.',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  Text(
+                    modulos.isNotEmpty && isDocenteOAdmin
+                        ? 'Tienes módulos precargados ocultos'
+                        : 'No hay módulos de aprendizaje publicados aún.',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 4),
-                  const Text('El docente publicará los contenidos temáticos y tareas aquí.',
-                      style: TextStyle(fontSize: 11, color: AppTheme.inkSoft)),
-                  if (isDocenteOAdmin) ...[
+                  Text(
+                    modulos.isNotEmpty && isDocenteOAdmin
+                        ? 'Activa el "Modo edición" arriba para ver y habilitar los módulos precargados desde plantillas.'
+                        : 'El docente publicará los contenidos temáticos y tareas aquí.',
+                    style: const TextStyle(fontSize: 11, color: AppTheme.inkSoft),
+                    textAlign: TextAlign.center,
+                  ),
+                  if (isDocenteOAdmin && (modulos.isEmpty || modoEdicion)) ...[
                     const SizedBox(height: 14),
                     ElevatedButton.icon(
                       onPressed: onCrearModulo,
@@ -209,14 +228,20 @@ class TabModulosYTareas extends StatelessWidget {
             ),
           )
         else
-          ...modulos.map((modulo) {
+          ...modulosVisibles.map((modulo) {
             final hasCover = modulo.imagenPortada != null && modulo.imagenPortada!.trim().isNotEmpty;
             final coverUrl = modulo.imagenPortada?.trim() ?? '';
+            final oculto = !modulo.activo;
 
             return Card(
               margin: const EdgeInsets.only(bottom: 14),
               clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: oculto
+                    ? BorderSide(color: Colors.amber.withValues(alpha: 0.7), width: 1.5)
+                    : BorderSide.none,
+              ),
               child: Theme(
                 data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                 child: Column(
@@ -292,13 +317,35 @@ class TabModulosYTareas extends StatelessWidget {
                               )
                             : const Icon(Icons.folder_rounded, color: AppTheme.accent, size: 20),
                       ),
-                      title: Text(
-                        modulo.titulo,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? AppTheme.darkInk : AppTheme.ink,
-                        ),
+                      title: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              modulo.titulo,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? AppTheme.darkInk : AppTheme.ink,
+                              ),
+                            ),
+                          ),
+                          if (oculto)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                'Oculto',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.amber,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       subtitle: Text(
                         modulo.descripcion.isNotEmpty
@@ -417,6 +464,28 @@ class TabModulosYTareas extends StatelessWidget {
                                           Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
+                                              if (modoEdicion && onTogglePublicarBiblioteca != null) ...[
+                                                InkWell(
+                                                  borderRadius: BorderRadius.circular(6),
+                                                  onTap: () => onTogglePublicarBiblioteca!(tarea.id),
+                                                  child: Tooltip(
+                                                    message: tarea.publicarEnBiblioteca
+                                                        ? 'Quitar de Biblioteca al finalizar'
+                                                        : 'Marcar para publicar en Biblioteca al finalizar',
+                                                    child: Padding(
+                                                      padding: const EdgeInsets.all(4),
+                                                      child: Icon(
+                                                        Icons.menu_book_rounded,
+                                                        size: 16,
+                                                        color: tarea.publicarEnBiblioteca
+                                                            ? Colors.indigo
+                                                            : AppTheme.inkFaint,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 2),
+                                              ],
                                               InkWell(
                                                 borderRadius: BorderRadius.circular(6),
                                                 onTap: () => onToggleHabilitarTarea(tarea.id),
@@ -476,6 +545,31 @@ class TabModulosYTareas extends StatelessWidget {
                                             ),
                                           ),
                                         ),
+                                        if (tarea.publicarEnBiblioteca) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                                            decoration: BoxDecoration(
+                                              color: Colors.indigo.withValues(alpha: 0.12),
+                                              borderRadius: BorderRadius.circular(5),
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.menu_book_rounded, size: 10, color: Colors.indigo),
+                                                SizedBox(width: 3),
+                                                Text(
+                                                  'Biblioteca',
+                                                  style: TextStyle(
+                                                    fontSize: 9.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Colors.indigo,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                         if (tarea.fechaLimite != null && tarea.fechaLimite!.isNotEmpty) ...[
                                           const SizedBox(width: 6),
                                           Flexible(
@@ -578,23 +672,34 @@ class TabModulosYTareas extends StatelessWidget {
                         if (isDocenteOAdmin && modulo.id > 0)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
+                            child: Wrap(
+                              alignment: WrapAlignment.end,
+                              spacing: 6,
+                              runSpacing: 4,
                               children: [
+                                if (modoEdicion && onToggleModuloActivo != null)
+                                  TextButton.icon(
+                                    onPressed: () => onToggleModuloActivo!(modulo),
+                                    icon: Icon(
+                                      modulo.activo ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                      size: 14,
+                                    ),
+                                    label: Text(
+                                      modulo.activo ? 'Ocultar' : 'Mostrar',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  ),
                                 TextButton.icon(
                                   onPressed: () => onEditarModulo(modulo),
                                   icon: const Icon(Icons.edit_outlined, size: 14),
                                   label: const Text('Editar Módulo', style: TextStyle(fontSize: 11)),
                                 ),
-                                if (onEliminarModulo != null) ...[
-                                  const SizedBox(width: 4),
+                                if (onEliminarModulo != null)
                                   TextButton.icon(
                                     onPressed: () => onEliminarModulo!(modulo),
                                     icon: const Icon(Icons.delete_outline_rounded, size: 14, color: AppTheme.danger),
                                     label: const Text('Eliminar', style: TextStyle(fontSize: 11, color: AppTheme.danger)),
                                   ),
-                                ],
-                                const SizedBox(width: 8),
                                 ElevatedButton.icon(
                                   onPressed: () => onCrearTarea(moduloId: modulo.id),
                                   icon: const Icon(Icons.add_task_rounded, size: 14),

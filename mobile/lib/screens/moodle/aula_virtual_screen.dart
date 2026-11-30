@@ -13,6 +13,7 @@ import '../../services/storage_service.dart';
 import '../../widgets/moodle_widgets.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../widgets/confirmar_eliminacion_dialog.dart';
+import '../documentos/biblioteca_screen.dart';
 
 import 'modals/crear_editar_modulo_sheet.dart';
 import 'modals/crear_editar_tarea_sheet.dart';
@@ -62,6 +63,10 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
 
   Map<int, List<Map<String, dynamic>>> _entregasGradebook = {};
   String _searchGradebookQuery = '';
+  bool _modoEdicion = false;
+  String? _estadoOverride;
+
+  String get _estadoActual => _estadoOverride ?? widget.curso.estado;
 
   @override
   void initState() {
@@ -553,7 +558,10 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
               setState(() => _isLoading = true);
               final ok = await ApiService.archivarConvocatoria(widget.curso.id);
               if (mounted) {
-                setState(() => _isLoading = false);
+                setState(() {
+                  _isLoading = false;
+                  if (ok) _estadoOverride = 'FINALIZADA';
+                });
                 if (ok) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -1020,16 +1028,17 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
                 if (val == 'eliminar') _confirmarEliminarConvocatoria();
               },
               itemBuilder: (ctx) => [
-                const PopupMenuItem(
-                  value: 'archivar',
-                  child: Row(
-                    children: [
-                      Icon(Icons.archive_outlined, size: 18),
-                      SizedBox(width: 8),
-                      Text('Archivar Área'),
-                    ],
+                if (_estadoActual != 'FINALIZADA')
+                  const PopupMenuItem(
+                    value: 'archivar',
+                    child: Row(
+                      children: [
+                        Icon(Icons.archive_outlined, size: 18),
+                        SizedBox(width: 8),
+                        Text('Finalizar y Archivar'),
+                      ],
+                    ),
                   ),
-                ),
                 const PopupMenuItem(
                   value: 'eliminar',
                   child: Row(
@@ -1085,12 +1094,29 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981).withValues(alpha: 0.2),
+                                  color: (_estadoActual == 'FINALIZADA'
+                                          ? Colors.indigo
+                                          : _estadoActual == 'BORRADOR'
+                                              ? Colors.amber
+                                              : const Color(0xFF10B981))
+                                      .withValues(alpha: 0.25),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
-                                child: const Text(
-                                  'ACTIVO',
-                                  style: TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold),
+                                child: Text(
+                                  _estadoActual == 'FINALIZADA'
+                                      ? 'FINALIZADA'
+                                      : _estadoActual == 'BORRADOR'
+                                          ? 'BORRADOR'
+                                          : 'ACTIVA',
+                                  style: TextStyle(
+                                    color: _estadoActual == 'FINALIZADA'
+                                        ? Colors.indigo.shade100
+                                        : _estadoActual == 'BORRADOR'
+                                            ? Colors.amber.shade100
+                                            : const Color(0xFF10B981),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                             ],
@@ -1148,6 +1174,26 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
                                     icon: const Icon(Icons.grading_rounded, size: 16, color: Colors.white),
                                     label: const Text('Calificar Entregas', style: TextStyle(color: Colors.white)),
                                     style: OutlinedButton.styleFrom(
+                                      side: const BorderSide(color: Colors.white),
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  OutlinedButton.icon(
+                                    onPressed: () => setState(() => _modoEdicion = !_modoEdicion),
+                                    icon: Icon(
+                                      _modoEdicion ? Icons.edit_off_rounded : Icons.tune_rounded,
+                                      size: 16,
+                                      color: Colors.white,
+                                    ),
+                                    label: Text(
+                                      _modoEdicion ? 'Edición: ON' : 'Modo edición',
+                                      style: const TextStyle(color: Colors.white),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: _modoEdicion
+                                          ? Colors.white.withValues(alpha: 0.25)
+                                          : Colors.transparent,
                                       side: const BorderSide(color: Colors.white),
                                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                                     ),
@@ -1236,6 +1282,26 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
                                       ],
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
+                                  OutlinedButton.icon(
+                                    onPressed: () => setState(() => _modoEdicion = !_modoEdicion),
+                                    icon: Icon(
+                                      _modoEdicion ? Icons.edit_off_rounded : Icons.tune_rounded,
+                                      size: 16,
+                                      color: Colors.white,
+                                    ),
+                                    label: Text(
+                                      _modoEdicion ? 'Edición: ON' : 'Modo edición',
+                                      style: const TextStyle(color: Colors.white),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: _modoEdicion
+                                          ? Colors.white.withValues(alpha: 0.25)
+                                          : Colors.transparent,
+                                      side: const BorderSide(color: Colors.white),
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                    ),
+                                  ),
                                 ],
                               ),
                             )
@@ -1263,6 +1329,38 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
                       ),
                     ),
                   ),
+                  if (_estadoActual == 'FINALIZADA') ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.indigo.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.indigo.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.archive_rounded, color: Colors.indigo, size: 22),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Actividad finalizada y archivada. Ya no se aceptan nuevas entregas; los proyectos seleccionados están disponibles en la Biblioteca Virtual.',
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const BibliotecaScreen()),
+                              );
+                            },
+                            child: const Text('Biblioteca', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
 
                   // 4 Pestañas Replicando Web (Módulos & Tareas, Grupos & Equipos, Participantes, Calificaciones)
@@ -1290,18 +1388,50 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
                       isDocente: isDocente,
                       isJurado: isJurado,
                       isAdmin: isAdmin,
+                      modoEdicion: _modoEdicion,
                       onOpenSpeedGrader: widget.onOpenSpeedGrader,
                       onOpenTarea: widget.onOpenTarea,
                       onShowAdminSupervision: _showTareaAdminSupervisionDialog,
                       onCrearModulo: _showCrearModuloSheet,
                       onEditarModulo: _showEditarModuloSheet,
                       onEliminarModulo: _confirmarEliminarModulo,
+                      onToggleModuloActivo: (modulo) async {
+                        final ok = await ApiService.actualizarModulo(
+                          modulo.id,
+                          titulo: modulo.titulo,
+                          descripcion: modulo.descripcion,
+                          orden: modulo.orden,
+                          imagenUrl: modulo.imagenPortada,
+                          activo: !modulo.activo,
+                        );
+                        if (ok) {
+                          _loadModulos();
+                        }
+                      },
                       onCrearTarea: ({int? moduloId}) => _showCrearOEditarTareaSheet(moduloIdPredefinido: moduloId),
                       onEditarTarea: (t) => _showCrearOEditarTareaSheet(tareaExistente: t),
                       onEliminarTarea: _confirmarEliminarTarea,
                       onToggleHabilitarTarea: (id) async {
                         await ApiService.toggleHabilitarTarea(id);
                         _loadModulos();
+                      },
+                      onTogglePublicarBiblioteca: (id) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final nuevoEstado = await ApiService.togglePublicarBibliotecaTarea(id);
+                        if (!mounted) return;
+                        if (nuevoEstado != null) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              backgroundColor: const Color(0xFF10B981),
+                              content: Text(
+                                nuevoEstado
+                                    ? 'Tarea marcada para publicar en Biblioteca al finalizar.'
+                                    : 'Tarea desmarcada de Biblioteca.',
+                              ),
+                            ),
+                          );
+                          _loadModulos();
+                        }
                       },
                       onSwitchToGruposTab: () {
                         setState(() => _currentTab = 1);

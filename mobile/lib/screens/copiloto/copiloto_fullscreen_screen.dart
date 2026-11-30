@@ -59,6 +59,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
           'Entregas por calificar',
           'Mis aulas asignadas',
           'Crear nueva convocatoria',
+          'Buscar en biblioteca',
           'Ir a reportes',
         ];
       case 'JURADO':
@@ -71,6 +72,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
           'Pendientes por revisar',
           'Publicar todas las ferias en borrador',
           'Crear una convocatoria',
+          'Buscar en biblioteca',
           'Ir a reportes',
         ];
     }
@@ -1080,6 +1082,42 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
             Text(
               (conf['detalle'] ?? '').toString(),
               style: TextStyle(fontSize: 11.5, color: faintColor),
+            ),
+          ],
+          if ((conf['aulaNombre'] ?? '').toString().isNotEmpty ||
+              (conf['moduloNombre'] ?? '').toString().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if ((conf['aulaNombre'] ?? '').toString().isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: surfaceColor,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Text(
+                      'Aula: ${conf['aulaNombre']}',
+                      style: TextStyle(fontSize: 10, color: textColor, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                if ((conf['moduloNombre'] ?? '').toString().isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: surfaceColor,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Text(
+                      'Módulo: ${conf['moduloNombre']}',
+                      style: TextStyle(fontSize: 10, color: textColor, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+              ],
             ),
           ],
 

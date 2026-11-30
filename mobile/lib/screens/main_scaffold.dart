@@ -210,7 +210,7 @@ class _MainScaffoldState extends State<MainScaffold> {
       );
       return;
     }
-    if (clean.startsWith('/dashboard/biblioteca')) {
+    if (clean.startsWith('/dashboard/biblioteca') || clean == '/biblioteca') {
       _abrirBiblioteca();
       return;
     }

@@ -694,6 +694,7 @@ class ApiService {
     String? descripcion,
     int orden = 1,
     String? imagenUrl,
+    bool activo = true,
   }) async {
     try {
       final headers = await _headers();
@@ -701,7 +702,7 @@ class ApiService {
         'titulo': titulo.trim(),
         'descripcion': descripcion?.trim() ?? '',
         'orden': orden,
-        'activo': true,
+        'activo': activo,
         if (imagenUrl != null && imagenUrl.trim().isNotEmpty) 'imagenUrl': imagenUrl.trim(),
       };
 
@@ -781,6 +782,26 @@ class ApiService {
     } catch (e) {
       debugPrint('[ApiService] Error al alternar habilitación de tarea $tareaId: $e');
       return false;
+    }
+  }
+
+  // Docente / Admin: Alternar publicación en Biblioteca de una tarea al finalizar
+  static Future<bool?> togglePublicarBibliotecaTarea(int tareaId) async {
+    try {
+      final headers = await _headers();
+      final res = await http.put(
+        Uri.parse('$baseUrl/tareas/$tareaId/biblioteca'),
+        headers: headers,
+      ).timeout(const Duration(seconds: 6));
+
+      if (res.statusCode == 200) {
+        final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        return body['publicarEnBiblioteca'] == true;
+      }
+      return null;
+    } catch (e) {
+      debugPrint('[ApiService] Error al alternar biblioteca en tarea $tareaId: $e');
+      return null;
     }
   }
 

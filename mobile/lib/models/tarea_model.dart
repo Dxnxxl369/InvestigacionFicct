@@ -34,6 +34,7 @@ class TareaModel {
   final List<Map<String, dynamic>> rubrica;
 
   final int totalEntregas;
+  final bool publicarEnBiblioteca;
 
   TareaModel({
     required this.id,
@@ -67,6 +68,7 @@ class TareaModel {
     this.convocatoriaTitulo,
     this.rubrica = const [],
     this.totalEntregas = 0,
+    this.publicarEnBiblioteca = false,
   });
 
   factory TareaModel.fromJson(Map<String, dynamic> json) {
@@ -140,6 +142,7 @@ class TareaModel {
       convocatoriaTitulo: json['convocatoriaTitulo'] as String?,
       rubrica: rubricaParsed,
       totalEntregas: (json['totalEntregas'] as num?)?.toInt() ?? 0,
+      publicarEnBiblioteca: json['publicarEnBiblioteca'] as bool? ?? false,
     );
   }
 
@@ -158,6 +161,7 @@ class TareaModel {
       'tiposPermitidos': tiposPermitidos,
       'tamanoMaximoMb': tamanoMaximoMb,
       'estadoEntrega': estadoEntrega,
+      'publicarEnBiblioteca': publicarEnBiblioteca,
       'esGrupal': esGrupal,
     };
   }

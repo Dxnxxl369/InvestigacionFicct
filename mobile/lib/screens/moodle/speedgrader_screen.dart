@@ -91,13 +91,14 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
 
       if (segData != null) {
         final itemsRaw = segData['items'] as List<dynamic>? ?? [];
-        final itemsList = itemsRaw.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        final rawList = itemsRaw.map((e) => Map<String, dynamic>.from(e as Map)).toList();
         final resRaw = segData['resumen'] as Map<String, dynamic>? ?? {};
+        final grouped = _agruparSiEsGrupal(tareaData, rawList, Map<String, dynamic>.from(resRaw));
 
         setState(() {
           _tarea = tareaData;
-          _allItems = itemsList;
-          _resumen = Map<String, dynamic>.from(resRaw);
+          _allItems = grouped['items'] as List<Map<String, dynamic>>;
+          _resumen = grouped['resumen'] as Map<String, dynamic>;
           _isLoading = false;
           _currentIndex = 0;
         });
@@ -119,17 +120,18 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
         }).toList();
 
         final int califs = fallbackItems.where((i) => i['estadoSeguimiento'] == 'CALIFICADO').length;
+        final grouped = _agruparSiEsGrupal(tareaData, fallbackItems, {
+          'totalEstudiantes': fallbackItems.length,
+          'entregados': fallbackItems.length,
+          'sinEntregar': 0,
+          'calificados': califs,
+          'porCalificar': fallbackItems.length - califs,
+        });
 
         setState(() {
           _tarea = tareaData;
-          _allItems = fallbackItems;
-          _resumen = {
-            'totalEstudiantes': fallbackItems.length,
-            'entregados': fallbackItems.length,
-            'sinEntregar': 0,
-            'calificados': califs,
-            'porCalificar': fallbackItems.length - califs,
-          };
+          _allItems = grouped['items'] as List<Map<String, dynamic>>;
+          _resumen = grouped['resumen'] as Map<String, dynamic>;
           _isLoading = false;
           _currentIndex = 0;
         });
@@ -144,6 +146,82 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
         });
       }
     }
+  }
+
+  Map<String, dynamic> _agruparSiEsGrupal(
+    TareaModel? tarea,
+    List<Map<String, dynamic>> rawItems,
+    Map<String, dynamic> rawResumen,
+  ) {
+    if (tarea == null || !tarea.esGrupal || rawItems.isEmpty) {
+      return {'items': rawItems, 'resumen': rawResumen};
+    }
+
+    final Map<String, List<Map<String, dynamic>>> porEquipo = {};
+    for (final item in rawItems) {
+      final ent = item['entrega'] as Map<String, dynamic>?;
+      final gName = (ent?['grupoNombre'] ?? item['grupoNombre'])?.toString().trim();
+      final key = (gName != null && gName.isNotEmpty)
+          ? gName.toUpperCase()
+          : 'IND_${item['estudianteId']}';
+      porEquipo.putIfAbsent(key, () => []).add(item);
+    }
+
+    final List<Map<String, dynamic>> reps = [];
+    int calificados = 0;
+    int porCalificar = 0;
+    int sinEntregar = 0;
+
+    porEquipo.forEach((_, miembros) {
+      final lider = miembros.first;
+      Map<String, dynamic>? quienSubio;
+      for (final m in miembros) {
+        final ent = m['entrega'] as Map<String, dynamic>?;
+        final envioEmail = (ent?['entregadoPorEmail'] ?? '').toString().toLowerCase();
+        final estEmail = (m['estudianteEmail'] ?? '').toString().toLowerCase();
+        if (envioEmail.isNotEmpty && envioEmail == estEmail) {
+          quienSubio = m;
+          break;
+        }
+      }
+      final conEntrega = miembros.cast<Map<String, dynamic>?>().firstWhere(
+            (m) => m?['entrega'] != null,
+            orElse: () => null,
+          );
+      final rep = Map<String, dynamic>.from(quienSubio ?? conEntrega ?? lider);
+      final envioEmail = (rep['entrega']?['entregadoPorEmail'] ?? '').toString().toLowerCase();
+
+      rep['integrantes'] = miembros.map((m) {
+        final mEmail = (m['estudianteEmail'] ?? '').toString().toLowerCase();
+        return {
+          'nombre': m['estudianteNombre'] ?? 'Integrante',
+          'email': m['estudianteEmail'] ?? '',
+          'esLider': m['estudianteId'] == lider['estudianteId'],
+          'esQuienEnvia': envioEmail.isNotEmpty && envioEmail == mEmail,
+        };
+      }).toList();
+
+      final est = (rep['estadoSeguimiento'] ?? 'SIN_ENTREGAR').toString();
+      if (est == 'CALIFICADO') {
+        calificados++;
+      } else if (est == 'ENTREGADO') {
+        porCalificar++;
+      } else {
+        sinEntregar++;
+      }
+      reps.add(rep);
+    });
+
+    return {
+      'items': reps,
+      'resumen': {
+        'totalEstudiantes': reps.length,
+        'entregados': calificados + porCalificar,
+        'sinEntregar': sinEntregar,
+        'calificados': calificados,
+        'porCalificar': porCalificar,
+      },
+    };
   }
 
   List<Map<String, dynamic>> get _itemsFiltrados {
@@ -591,7 +669,7 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
                     onPressed: _currentIndex > 0 ? () => _irAEstudiante(_currentIndex - 1) : null,
                   ),
                   Text(
-                    'Estudiante ${_currentIndex + 1} de ${filtrados.length}',
+                    '${_tarea?.esGrupal == true ? "Equipo" : "Estudiante"} ${_currentIndex + 1} de ${filtrados.length}',
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                   ),
                   IconButton(
@@ -767,6 +845,69 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
                             ),
                           ),
                       ],
+                    ),
+                  ],
+                  if (item['integrantes'] is List && (item['integrantes'] as List).isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(
+                        'Integrantes del equipo (${(item['integrantes'] as List).length})',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? AppTheme.darkInk : AppTheme.ink,
+                        ),
+                      ),
+                      children: (item['integrantes'] as List).map((mRaw) {
+                        final m = mRaw as Map<String, dynamic>;
+                        final esLider = m['esLider'] == true;
+                        final esQuienEnvia = m['esQuienEnvia'] == true;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  (m['nombre'] ?? 'Integrante').toString(),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: isDark ? AppTheme.darkInkSoft : AppTheme.inkSoft,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (esLider)
+                                Container(
+                                  margin: const EdgeInsets.only(left: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: const Text(
+                                    'Líder',
+                                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Colors.amber),
+                                  ),
+                                ),
+                              if (esQuienEnvia)
+                                Container(
+                                  margin: const EdgeInsets.only(left: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.accentSoft,
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: const Text(
+                                    'Envió',
+                                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: AppTheme.accentDark),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
                     ),
                   ],
                 ],

@@ -28,11 +28,13 @@ class ArchivoAdjuntoItem {
 class TareaEntregaScreen extends StatefulWidget {
   final TareaModel tarea;
   final VoidCallback onBack;
+  final bool isConvocatoriaFinalizada;
 
   const TareaEntregaScreen({
     super.key,
     required this.tarea,
     required this.onBack,
+    this.isConvocatoriaFinalizada = false,
   });
 
   @override
@@ -51,11 +53,13 @@ class _TareaEntregaScreenState extends State<TareaEntregaScreen> {
 
   String _estadoEntrega = 'SIN_ENTREGAR';
   bool _isLoading = false;
+  bool _convocatoriaFinalizada = false;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    _convocatoriaFinalizada = widget.isConvocatoriaFinalizada;
     _initData();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted) setState(() {});
@@ -72,10 +76,20 @@ class _TareaEntregaScreenState extends State<TareaEntregaScreen> {
   Future<void> _initData() async {
     final user = await StorageService.getUser();
     final draft = await StorageService.getTaskDraft(_draftId);
+    bool finalizada = _convocatoriaFinalizada;
+    if (!finalizada && widget.tarea.convocatoriaId != null) {
+      try {
+        final conv = await ApiService.getConvocatoriaDetalle(widget.tarea.convocatoriaId!);
+        if (conv != null && conv.estado == 'FINALIZADA') {
+          finalizada = true;
+        }
+      } catch (_) {}
+    }
 
     if (mounted) {
       setState(() {
         _currentUser = user;
+        _convocatoriaFinalizada = finalizada;
 
         // Si ya hay entrega previa en el backend
         if (widget.tarea.archivoNombre != null && widget.tarea.archivoNombre!.isNotEmpty) {
@@ -257,6 +271,16 @@ class _TareaEntregaScreenState extends State<TareaEntregaScreen> {
 
   // Selección Real de N Archivos con validación de extensiones y tamaño total
   Future<void> _seleccionarArchivosReal() async {
+    if (_convocatoriaFinalizada) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Colors.indigo,
+          content: Text('Esta actividad ha finalizado y ya no acepta nuevas entregas.'),
+        ),
+      );
+      return;
+    }
+
     if (_esAperturaPendiente()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -747,6 +771,30 @@ class _TareaEntregaScreenState extends State<TareaEntregaScreen> {
             ),
             const SizedBox(height: 16),
 
+            // Banner si la actividad ya finalizó
+            if (_convocatoriaFinalizada)
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.indigo.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.indigo.withValues(alpha: 0.3)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.archive_rounded, color: Colors.indigo, size: 22),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Esta actividad ha finalizado y fue archivada. Ya no se aceptan nuevas entregas ni modificaciones.',
+                        style: TextStyle(fontSize: 11.5, color: Colors.indigo, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
             // Banner si la actividad aún no abre
             if (aperturaPendiente)
               Container(
@@ -1056,7 +1104,7 @@ class _TareaEntregaScreenState extends State<TareaEntregaScreen> {
                                             );
                                           },
                                         ),
-                                      if (!haCerrado && !aperturaPendiente) ...[
+                                      if (!haCerrado && !aperturaPendiente && !_convocatoriaFinalizada) ...[
                                         IconButton(
                                           icon: const Icon(Icons.edit_outlined, size: 18),
                                           tooltip: 'Renombrar',
@@ -1079,7 +1127,7 @@ class _TareaEntregaScreenState extends State<TareaEntregaScreen> {
                       ],
 
                       // Botón para seleccionar o agregar más archivos
-                      if (!haCerrado && !aperturaPendiente)
+                      if (!haCerrado && !aperturaPendiente && !_convocatoriaFinalizada)
                         InkWell(
                           onTap: _seleccionarArchivosReal,
                           borderRadius: BorderRadius.circular(14),
@@ -1150,7 +1198,7 @@ class _TareaEntregaScreenState extends State<TareaEntregaScreen> {
                       TextField(
                         controller: _comentarioCtrl,
                         maxLines: 2,
-                        enabled: !haCerrado && !aperturaPendiente,
+                        enabled: !haCerrado && !aperturaPendiente && !_convocatoriaFinalizada,
                         decoration: const InputDecoration(
                           labelText: 'Comentarios de la entrega (Opcional)',
                           hintText: 'Añade alguna aclaración o mensaje para el evaluador...',
@@ -1161,7 +1209,7 @@ class _TareaEntregaScreenState extends State<TareaEntregaScreen> {
                       const SizedBox(height: 18),
 
                       ElevatedButton(
-                        onPressed: (_archivos.isNotEmpty && !_isLoading && !haCerrado && !aperturaPendiente)
+                        onPressed: (_archivos.isNotEmpty && !_isLoading && !haCerrado && !aperturaPendiente && !_convocatoriaFinalizada)
                             ? _confirmarEntrega
                             : null,
                         style: ElevatedButton.styleFrom(

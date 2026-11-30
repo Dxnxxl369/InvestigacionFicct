@@ -6,6 +6,7 @@ class ModuloModel {
   final String descripcion;
   final String? imagenPortada;
   final int orden;
+  final bool activo;
   final List<TareaModel> tareas;
 
   ModuloModel({
@@ -14,6 +15,7 @@ class ModuloModel {
     required this.descripcion,
     this.imagenPortada,
     this.orden = 0,
+    this.activo = true,
     this.tareas = const [],
   });
 
@@ -24,6 +26,7 @@ class ModuloModel {
       descripcion: json['descripcion'] as String? ?? '',
       imagenPortada: (json['imagenUrl'] ?? json['imagenPortada']) as String?,
       orden: json['orden'] as int? ?? 0,
+      activo: json['activo'] as bool? ?? true,
       tareas: (json['tareas'] as List<dynamic>?)
               ?.map((t) => TareaModel.fromJson(t as Map<String, dynamic>))
               .toList() ??
@@ -38,6 +41,7 @@ class ModuloModel {
       'descripcion': descripcion,
       'imagenPortada': imagenPortada,
       'orden': orden,
+      'activo': activo,
     };
   }
 }
