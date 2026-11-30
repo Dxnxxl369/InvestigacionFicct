@@ -34,6 +34,93 @@ public class TareasLoteHandler {
         this.tareaService = tareaService;
     }
 
+    public String marcarParaBiblioteca(JsonNode args, User user, String rutaActual, CopilotoResponse response) throws Exception {
+        if (user.getRol() != Rol.ADMIN && user.getRol() != Rol.DOCENTE) {
+            return "{\"ok\":false,\"error\":\"Solo Docentes o Administradores pueden configurar tareas para la Biblioteca.\"}";
+        }
+
+        String tareaQuery = normalizar(args.path("tareaTitulo").asText(""));
+        String aulaQuery = normalizar(args.path("aulaNombre").asText(""));
+        String moduloQuery = normalizar(args.path("moduloNombre").asText(""));
+        boolean publicar = args.path("publicar").asBoolean(true);
+
+        Long aulaIdRuta = extraerConvocatoriaIdDeRuta(rutaActual);
+        List<ConvocatoriaDTO> areas = user.getRol() == Rol.ADMIN
+                ? convocatoriaService.listarAdmin()
+                : convocatoriaService.listarMisAreas(user.getEmail());
+
+        List<TareaMatch> candidatos = new ArrayList<>();
+        for (ConvocatoriaDTO area : areas) {
+            if (aulaQuery.isBlank() && aulaIdRuta != null && !aulaIdRuta.equals(area.getId())) {
+                continue;
+            }
+            String areaNorm = normalizar(area.getTitulo());
+            List<TareaDTO> tareas = tareaService.listarPorConvocatoria(area.getId(), user.getEmail());
+            for (TareaDTO t : tareas) {
+                String tareaNorm = normalizar(t.getTitulo());
+                String modNorm = t.getModuloTitulo() != null ? normalizar(t.getModuloTitulo()) : "";
+                if (!tareaQuery.isBlank() && !coincideFlexible(tareaNorm, tareaQuery)) continue;
+
+                int score = 1;
+                if (!moduloQuery.isBlank() && coincideFlexible(modNorm, moduloQuery)) score += 3;
+                if (!aulaQuery.isBlank() && coincideFlexible(areaNorm, aulaQuery)) score += 2;
+                if (aulaIdRuta != null && aulaIdRuta.equals(area.getId())) score += 2;
+                candidatos.add(new TareaMatch(area, t, score));
+            }
+        }
+
+        if (candidatos.isEmpty()) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "error", "No encontré ninguna tarea coincidente para configurar en Biblioteca."
+            ));
+        }
+
+        int maxScore = candidatos.stream().mapToInt(m -> m.score).max().orElse(1);
+        List<TareaMatch> mejores = candidatos.stream().filter(m -> m.score == maxScore).toList();
+        if (mejores.size() > 1) {
+            List<OpcionNavegacion> opciones = mejores.stream()
+                    .map(m -> new OpcionNavegacion(
+                            m.tarea.getTitulo(),
+                            m.area.getTitulo() + (m.tarea.getModuloTitulo() != null ? " · " + m.tarea.getModuloTitulo() : ""),
+                            "/dashboard/convocatorias/" + m.area.getId() + "?tab=tareas",
+                            m.tarea.isPublicarEnBiblioteca() ? "En Biblioteca" : "Sin marcar",
+                            "NAVEGAR"
+                    ))
+                    .toList();
+            response.setOpciones(opciones);
+            response.setAccion("MOSTRAR_OPCIONES");
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "error", "Encontré " + mejores.size() + " tareas coincidentes. Pide al usuario indicar el aula o módulo exacto."
+            ));
+        }
+
+        TareaMatch unico = mejores.get(0);
+        if (unico.tarea.isPublicarEnBiblioteca() != publicar) {
+            tareaService.togglePublicarEnBiblioteca(unico.tarea.getId(), user.getEmail());
+        }
+        String moduloNombre = unico.tarea.getModuloTitulo() != null ? unico.tarea.getModuloTitulo() : "General";
+        return objectMapper.writeValueAsString(Map.of(
+                "ok", true,
+                "tarea", unico.tarea.getTitulo(),
+                "modulo", moduloNombre,
+                "actividad", unico.area.getTitulo(),
+                "publicarEnBiblioteca", publicar
+        ));
+    }
+
+    private Long extraerConvocatoriaIdDeRuta(String rutaActual) {
+        if (rutaActual == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/convocatorias/(\\d+)").matcher(rutaActual);
+        if (m.find()) {
+            try {
+                return Long.parseLong(m.group(1));
+            } catch (NumberFormatException ignored) {}
+        }
+        return null;
+    }
+
     public String ejecutar(JsonNode args, User user, CopilotoResponse response) throws Exception {
         if (user.getRol() != Rol.ADMIN && user.getRol() != Rol.DOCENTE) {
             return "{\"ok\":false,\"error\":\"Solo Docentes o Administradores pueden habilitar, cerrar o editar tareas.\"}";

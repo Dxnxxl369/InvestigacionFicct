@@ -109,6 +109,7 @@ public class CopilotoToolExecutor {
                 case "consultar_mis_aulas_y_pendientes" -> ejecutarConsultarAulas(user, response);
                 case "navegar_a" -> ejecutarNavegar(args, user, response);
                 case "gestionar_tarea_modulo" -> tareasLoteHandler.ejecutar(args, user, response);
+                case "marcar_tarea_biblioteca" -> tareasLoteHandler.marcarParaBiblioteca(args, user, rutaActual, response);
                 case "gestionar_convocatoria" -> convocatoriasLoteHandler.ejecutar(args, user, response);
                 case "consultar_convocatorias" -> convocatoriasConsultaHandler.ejecutar(args, user);
                 case "gestionar_plantilla_tarea" -> plantillasFechasHandler.ejecutar(args, user, response);
