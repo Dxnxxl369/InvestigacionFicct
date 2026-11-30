@@ -18,6 +18,7 @@ import 'convocatorias/convocatoria_detalle_screen.dart';
 import 'convocatorias/crear_convocatoria_screen.dart';
 import 'perfil/perfil_screen.dart';
 import 'documentos/biblioteca_screen.dart';
+import 'jurado/jurado_evaluacion_screen.dart';
 import '../config/app_theme.dart';
 import '../services/fcm_service.dart';
 
@@ -131,6 +132,16 @@ class _MainScaffoldState extends State<MainScaffold> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BibliotecaScreen()));
   }
 
+  void _abrirEvaluacionJurado() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => JuradoEvaluacionScreen(
+          onBack: () => Navigator.of(ctx).pop(),
+        ),
+      ),
+    );
+  }
+
   void _abrirSpeedGrader({int? tareaId}) {
     if (tareaId == null) {
       _onTabTapped(1); // Redirigir a Mis Áreas para elegir materia y tarea real
@@ -214,6 +225,10 @@ class _MainScaffoldState extends State<MainScaffold> {
       _abrirBiblioteca();
       return;
     }
+    if (clean.startsWith('/dashboard/jurado')) {
+      _abrirEvaluacionJurado();
+      return;
+    }
     if (clean.startsWith('/dashboard/mis-pendientes')) {
       _abrirMisPendientes();
       return;
@@ -258,6 +273,7 @@ class _MainScaffoldState extends State<MainScaffold> {
           onOpenAula: _abrirAula,
           onOpenMisPendientes: _abrirMisPendientes,
           onOpenBiblioteca: _abrirBiblioteca,
+          onOpenJurado: _abrirEvaluacionJurado,
           onToggleTheme: widget.onToggleTheme,
         );
         break;

@@ -1,4 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import '../../config/app_theme.dart';
 import '../../services/api_service.dart';
 import 'crear_convocatoria_screen.dart';
@@ -17,9 +21,13 @@ class AgenteConvocatoriaScreen extends StatefulWidget {
   State<AgenteConvocatoriaScreen> createState() => _AgenteConvocatoriaScreenState();
 }
 
-class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen> {
+class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _mensajeCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
+  final AudioRecorder _recorder = AudioRecorder();
+  final FlutterTts _tts = FlutterTts();
+  late final AnimationController _micPulseCtrl;
 
   // Historial de mensajes en el chat
   final List<Map<String, String>> _mensajes = [];
@@ -42,10 +50,19 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen> {
   int _progreso = 10;
   bool _enviando = false;
   bool _mostrarResumen = true;
+  bool _escuchando = false;
+  bool _transcribiendo = false;
+  bool _ttsActivo = false;
 
   @override
   void initState() {
     super.initState();
+    _micPulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+    _tts.setLanguage('es-ES');
+    _tts.setSpeechRate(0.52);
     if (widget.borradorInicial != null) {
       _borrador = Map<String, dynamic>.from(widget.borradorInicial!);
     }
@@ -74,9 +91,121 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen> {
 
   @override
   void dispose() {
+    _recorder.dispose();
+    _tts.stop();
+    _micPulseCtrl.dispose();
     _mensajeCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _leerEnVozAlta(String texto) async {
+    if (!_ttsActivo) return;
+    try {
+      await _tts.stop();
+      final limpio = texto.replaceAll(RegExp(r'[*_`#]'), '').trim();
+      if (limpio.isEmpty) return;
+      await _tts.speak(limpio.length > 420 ? limpio.substring(0, 420) : limpio);
+    } catch (_) {}
+  }
+
+  Future<void> _toggleMicrofono() async {
+    if (_enviando || _transcribiendo) return;
+    if (_escuchando) {
+      _micPulseCtrl.stop();
+      _micPulseCtrl.reset();
+      setState(() {
+        _escuchando = false;
+        _transcribiendo = true;
+      });
+      try {
+        final path = await _recorder.stop();
+        if (path != null && path.isNotEmpty) {
+          final texto = await ApiService.transcribirAudioCopiloto(path);
+          try {
+            final f = File(path);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+          if (!mounted) return;
+          if (texto != null && texto.isNotEmpty) {
+            _mensajeCtrl.text = texto;
+            setState(() => _transcribiendo = false);
+            await _enviarMensaje(texto);
+            return;
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('No se detectó voz clara. Intenta nuevamente.')),
+            );
+          }
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _transcribiendo = false);
+      }
+      return;
+    }
+
+    try {
+      final tienePermiso = await _recorder.hasPermission();
+      if (!tienePermiso) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Activa el permiso de micrófono para usar el dictado por voz.'),
+          ),
+        );
+        return;
+      }
+
+      final dir = await getTemporaryDirectory();
+      final path = '${dir.path}/agente_voz_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _recorder.start(
+        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 16000),
+        path: path,
+      );
+      if (!mounted) return;
+      setState(() => _escuchando = true);
+      _micPulseCtrl.repeat(reverse: true);
+    } catch (e) {
+      _micPulseCtrl.stop();
+      _micPulseCtrl.reset();
+      if (mounted) {
+        setState(() => _escuchando = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo iniciar la grabación: $e')),
+        );
+      }
+    }
+  }
+
+  void _reiniciarChat() {
+    setState(() {
+      _mensajes
+        ..clear()
+        ..add({
+          'remitente': 'AGENTE',
+          'texto':
+              '¡Hola! Cuéntame por texto o micrófono qué convocatoria quieres crear (tipo, título, fechas y tamaño de equipo).',
+        });
+      _borrador = {
+        'tipo': 'HACKATHON',
+        'modalidadInscripcion': 'GRUPAL',
+        'titulo': '',
+        'descripcion': '',
+        'fechaFinInscripcion': '',
+        'cuposMinEquipo': 2,
+        'cuposMaxEquipo': 5,
+        'requisitos': <String>[],
+        'selectedDocenteIds': <int>[],
+      };
+      _camposFaltantes = ['titulo', 'descripcion', 'fechaFinInscripcion', 'requisitos', 'docenteEncargado'];
+      _progreso = 10;
+    });
   }
 
   void _scrollHaciaAbajo() {
@@ -135,6 +264,7 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen> {
     });
 
     _scrollHaciaAbajo();
+    _leerEnVozAlta(mensajeAgente);
   }
 
   void _asignarDocente(Map<String, dynamic> doc) {
@@ -227,20 +357,19 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
         ),
+        centerTitle: false,
         title: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppTheme.accent, Color(0xFF6366F1)],
-                ),
+                color: isDark ? AppTheme.accent : AppTheme.primary,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 18),
+              child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 17),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -249,8 +378,8 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen> {
                 children: [
                   const Text('Agente Convocatorias', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                   Text(
-                    'Asistente Inteligente • Groq Engine',
-                    style: TextStyle(fontSize: 10, color: isDark ? AppTheme.darkInkSoft : AppTheme.inkSoft),
+                    'Dictado por voz o texto · FICCT',
+                    style: TextStyle(fontSize: 10.5, color: isDark ? AppTheme.darkInkSoft : AppTheme.inkSoft),
                   ),
                 ],
               ),
@@ -259,21 +388,27 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen> {
         ),
         actions: [
           IconButton(
-            icon: Icon(_mostrarResumen ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-            tooltip: _mostrarResumen ? 'Ocultar panel de avance' : 'Mostrar panel de avance',
-            onPressed: () => setState(() => _mostrarResumen = !_mostrarResumen),
+            icon: Icon(
+              _ttsActivo ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              color: _ttsActivo ? AppTheme.accent : null,
+            ),
+            tooltip: _ttsActivo ? 'Silenciar voz' : 'Leer respuestas en voz alta',
+            onPressed: () {
+              setState(() => _ttsActivo = !_ttsActivo);
+              if (!_ttsActivo) _tts.stop();
+            },
           ),
-          TextButton.icon(
-            icon: const Icon(Icons.open_in_new_rounded, size: 16, color: AppTheme.accent),
-            label: const Text('Editar', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.accent)),
-            onPressed: _abrirFormularioCompleto,
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Reiniciar conversación',
+            onPressed: _reiniciarChat,
           ),
         ],
       ),
       body: Column(
         children: [
-          // PANEL SUPERIOR DE PROGRESO Y BORRADOR ACTIVO
-          if (_mostrarResumen) _buildPanelProgreso(isDark),
+          // PANEL COLAPSABLE DE PROGRESO Y BORRADOR ACTIVO
+          _buildPanelProgreso(isDark),
 
           // CHIPS DE DOCENTES ACTIVOS SUGERIDOS
           if (_docentesDisponibles.isNotEmpty) _buildDocentesPills(isDark),
@@ -315,91 +450,101 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen> {
             ? 'Docente asignado (ID ${(_borrador['selectedDocenteIds'] as List).first})'
             : null);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: isDark ? AppTheme.darkPaperRaised : AppTheme.paperRaised,
-        border: Border(bottom: BorderSide(color: isDark ? AppTheme.darkLine : AppTheme.line)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
+    return InkWell(
+      onTap: () => setState(() => _mostrarResumen = !_mostrarResumen),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isDark ? AppTheme.darkPaperRaised : AppTheme.paperRaised,
+          border: Border(bottom: BorderSide(color: isDark ? AppTheme.darkLine : AppTheme.line)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Text('Progreso del borrador: ', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                    Text('$_progreso%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: AppTheme.accent)),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Text(
+                      _mostrarResumen ? 'Ocultar' : 'Ver detalle',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isDark ? AppTheme.darkInkSoft : AppTheme.inkSoft),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      _mostrarResumen ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                      size: 16,
+                      color: isDark ? AppTheme.darkInkSoft : AppTheme.inkSoft,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: (_progreso / 100.0).clamp(0.0, 1.0),
+                minHeight: 5,
+                backgroundColor: isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken,
+                valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.accent),
+              ),
+            ),
+            if (_mostrarResumen) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
                 children: [
-                  const Text('Avance del Formulario: ', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                  Text('$_progreso%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: AppTheme.accent)),
+                  _buildBadge(tipo, AppTheme.accent),
+                  _buildBadge(mod, isDark ? AppTheme.darkInkSoft : AppTheme.primary),
+                  if (titulo != null && titulo.isNotEmpty)
+                    _buildBadge(titulo, AppTheme.accentDark, isDark)
+                  else
+                    _buildBadge('Título pendiente', AppTheme.gold, isDark),
+                  _buildBadge(cupos, isDark ? AppTheme.darkInkSoft : AppTheme.inkSoft, isDark),
+                  if (docente != null)
+                    _buildBadge(docente, AppTheme.accent, isDark)
+                  else
+                    _buildBadge('Docente sin asignar', AppTheme.danger, isDark),
                 ],
               ),
-              InkWell(
-                onTap: _abrirFormularioCompleto,
-                child: const Text(
-                  'Ver y Editar Formulario →',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.accent),
+              if (_camposFaltantes.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 5,
+                  runSpacing: 4,
+                  children: _camposFaltantes.map((f) {
+                    String desc = f;
+                    if (f == 'titulo') desc = 'Falta título';
+                    if (f == 'descripcion') desc = 'Falta descripción';
+                    if (f == 'docenteEncargado') desc = 'Falta docente encargado';
+                    if (f == 'requisitos') desc = 'Faltan requisitos';
+                    if (f == 'fechaFinInscripcion') desc = 'Falta fecha límite';
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppTheme.dangerSoft,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: AppTheme.danger.withValues(alpha: 0.3)),
+                      ),
+                      child: Text(
+                        desc,
+                        style: const TextStyle(fontSize: 9.5, color: AppTheme.danger, fontWeight: FontWeight.bold),
+                      ),
+                    );
+                  }).toList(),
                 ),
-              ),
+              ],
             ],
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: (_progreso / 100.0).clamp(0.0, 1.0),
-              minHeight: 6,
-              backgroundColor: isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken,
-              valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.accent),
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          // Resumen condensado
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              _buildBadge(tipo, AppTheme.accent),
-              _buildBadge(mod, Colors.indigo),
-              if (titulo != null && titulo.isNotEmpty)
-                _buildBadge(titulo, Colors.teal, isDark)
-              else
-                _buildBadge('Título pendiente', Colors.orange, isDark),
-              _buildBadge(cupos, isDark ? Colors.grey : Colors.blueGrey, isDark),
-              if (docente != null)
-                _buildBadge(docente, const Color(0xFF10B981), isDark)
-              else
-                _buildBadge('Docente sin asignar', AppTheme.danger, isDark),
-            ],
-          ),
-          if (_camposFaltantes.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 5,
-              runSpacing: 4,
-              children: _camposFaltantes.map((f) {
-                String desc = f;
-                if (f == 'titulo') desc = 'Falta título';
-                if (f == 'descripcion') desc = 'Falta descripción';
-                if (f == 'docenteEncargado') desc = 'Falta docente encargado';
-                if (f == 'requisitos') desc = 'Faltan requisitos';
-                if (f == 'fechaFinInscripcion') desc = 'Falta fecha límite';
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppTheme.dangerSoft,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: AppTheme.danger.withValues(alpha: 0.3)),
-                  ),
-                  child: Text(
-                    desc,
-                    style: const TextStyle(fontSize: 9.5, color: AppTheme.danger, fontWeight: FontWeight.bold),
-                  ),
-                );
-              }).toList(),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -605,71 +750,116 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen> {
   }
 
   Widget _buildBarraInferior(bool isDark) {
+    final borderColor = isDark ? AppTheme.darkLine : AppTheme.line;
+    final sunkenColor = isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       decoration: BoxDecoration(
         color: isDark ? AppTheme.darkPaperRaised : AppTheme.paperRaised,
-        border: Border(top: BorderSide(color: isDark ? AppTheme.darkLine : AppTheme.line)),
+        border: Border(top: BorderSide(color: borderColor)),
       ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _mensajeCtrl,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _enviarMensaje(),
-                  decoration: InputDecoration(
-                    hintText: 'Describe cambios o detalles para la convocatoria...',
-                    hintStyle: const TextStyle(fontSize: 12),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                AnimatedBuilder(
+                  animation: _micPulseCtrl,
+                  builder: (context, child) {
+                    final scale = _escuchando ? (1.0 + _micPulseCtrl.value * 0.12) : 1.0;
+                    return Transform.scale(scale: scale, child: child);
+                  },
+                  child: IconButton(
+                    onPressed: (_enviando || _transcribiendo) ? null : _toggleMicrofono,
+                    tooltip: _escuchando
+                        ? 'Detener y transcribir'
+                        : (_transcribiendo ? 'Transcribiendo...' : 'Hablar por micrófono'),
+                    style: IconButton.styleFrom(
+                      backgroundColor: _escuchando ? AppTheme.danger : sunkenColor,
+                      foregroundColor: _escuchando ? Colors.white : (isDark ? AppTheme.darkInk : AppTheme.ink),
+                      side: BorderSide(color: _escuchando ? AppTheme.danger : borderColor),
+                      fixedSize: const Size(42, 42),
+                    ),
+                    icon: _transcribiendo
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accent),
+                          )
+                        : Icon(_escuchando ? Icons.stop_rounded : Icons.mic_rounded, size: 20),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: _enviando ? null : () => _enviarMensaje(),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.accent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.all(12),
-                  shape: const CircleBorder(),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _mensajeCtrl,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _enviarMensaje(),
+                    decoration: InputDecoration(
+                      hintText: _escuchando
+                          ? 'Grabando audio... toca el micrófono para enviar'
+                          : (_transcribiendo
+                              ? 'Transcribiendo con Groq Whisper...'
+                              : 'Describe o dicta detalles de la convocatoria...'),
+                      hintStyle: const TextStyle(fontSize: 12),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                  ),
                 ),
-                child: _enviando
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.send_rounded, size: 18),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              TextButton.icon(
-                icon: const Icon(Icons.save_outlined, size: 16),
-                label: const Text('Guardar Borrador', style: TextStyle(fontSize: 11.5)),
-                onPressed: _guardarBorradorDirecto,
-              ),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.edit_note_rounded, size: 16),
-                label: const Text('Ver y Editar en Formulario', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF10B981),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: _enviando ? null : () => _enviarMensaje(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.all(12),
+                    shape: const CircleBorder(),
+                  ),
+                  child: _enviando
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.send_rounded, size: 18),
                 ),
-                onPressed: _abrirFormularioCompleto,
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.save_outlined, size: 16),
+                    label: const Text('Guardar Borrador', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: _guardarBorradorDirecto,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    icon: const Icon(Icons.edit_note_rounded, size: 17),
+                    label: const Text('Abrir en Formulario', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isDark ? AppTheme.accent : AppTheme.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: _abrirFormularioCompleto,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

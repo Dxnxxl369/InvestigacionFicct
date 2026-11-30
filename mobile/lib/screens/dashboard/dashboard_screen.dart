@@ -17,6 +17,7 @@ class DashboardScreen extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final VoidCallback? onOpenMisPendientes;
   final VoidCallback? onOpenBiblioteca;
+  final VoidCallback? onOpenJurado;
 
   const DashboardScreen({
     super.key,
@@ -27,6 +28,7 @@ class DashboardScreen extends StatefulWidget {
     required this.onToggleTheme,
     this.onOpenMisPendientes,
     this.onOpenBiblioteca,
+    this.onOpenJurado,
   });
 
   @override
@@ -259,9 +261,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                       return Card(
                         child: InkWell(
-                          onTap: isDocenteOJurado
-                              ? widget.onOpenSpeedGrader
-                              : () => widget.onNavigateTab(2),
+                          onTap: user?.rol == 'JURADO'
+                              ? (widget.onOpenJurado ?? widget.onOpenSpeedGrader)
+                              : (isDocenteOJurado
+                                  ? widget.onOpenSpeedGrader
+                                  : () => widget.onNavigateTab(2)),
                           borderRadius: BorderRadius.circular(20),
                           child: Padding(
                             padding: const EdgeInsets.all(14),

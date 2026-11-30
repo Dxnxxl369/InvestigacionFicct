@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:speech_to_text/speech_to_text.dart';
+import 'package:record/record.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import '../../config/app_theme.dart';
 import '../../services/api_service.dart';
+import '../../widgets/liquid_glass.dart';
 import '../convocatorias/agente_convocatoria_screen.dart';
 
 class CopilotoFullscreenScreen extends StatefulWidget {
@@ -34,41 +36,55 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
     with SingleTickerProviderStateMixin {
   final TextEditingController _inputCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
-  final SpeechToText _speech = SpeechToText();
+  final AudioRecorder _recorder = AudioRecorder();
+  final FlutterTts _tts = FlutterTts();
 
   late final AnimationController _micPulseCtrl;
   List<Map<String, dynamic>> _mensajes = [];
   bool _cargando = false;
   bool _escuchando = false;
-  bool _vozDisponible = false;
-  String _textoBaseVoz = '';
+  bool _transcribiendo = false;
+  bool _ttsActivo = false;
 
   String get _cacheKey => 'copiloto_mobile_cache_${widget.userId ?? 0}';
 
   List<String> get _sugerencias {
+    final ruta = widget.rutaActual.toLowerCase();
+    final contextuales = <String>[];
+    if (ruta.contains('biblioteca')) {
+      contextuales.addAll(['Buscar proyectos de IA en biblioteca', 'Explorar categorías']);
+    } else if (ruta.contains('convocatorias/') && (widget.userRole == 'DOCENTE' || widget.userRole == 'ADMIN')) {
+      contextuales.addAll(['Resumen de esta convocatoria', 'Ver entregas por calificar']);
+    }
+
+    List<String> porRol;
     switch (widget.userRole) {
       case 'ESTUDIANTE':
-        return [
+        porRol = [
           'Mis tareas pendientes',
           'Ir a mis aulas',
           'Ver convocatorias',
           'Buscar en biblioteca',
         ];
+        break;
       case 'DOCENTE':
-        return [
+        porRol = [
           'Entregas por calificar',
           'Mis aulas asignadas',
           'Crear nueva convocatoria',
           'Buscar en biblioteca',
           'Ir a reportes',
         ];
+        break;
       case 'JURADO':
-        return [
+        porRol = [
           'Proyectos por evaluar',
+          'Ir a evaluación de jurado',
           'Ir a mi perfil',
         ];
+        break;
       default:
-        return [
+        porRol = [
           'Pendientes por revisar',
           'Publicar todas las ferias en borrador',
           'Crear una convocatoria',
@@ -76,6 +92,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
           'Ir a reportes',
         ];
     }
+    return [...contextuales, ...porRol].take(5).toList();
   }
 
   @override
@@ -85,109 +102,98 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       vsync: this,
       duration: const Duration(milliseconds: 700),
     );
+    _tts.setLanguage('es-ES');
+    _tts.setSpeechRate(0.52);
     _cargarCache();
   }
 
   @override
   void dispose() {
-    _speech.stop();
+    _recorder.dispose();
+    _tts.stop();
     _micPulseCtrl.dispose();
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
   }
 
+  Future<void> _leerEnVozAlta(String texto) async {
+    if (!_ttsActivo) return;
+    try {
+      await _tts.stop();
+      final limpio = texto.replaceAll(RegExp(r'[*_`#]'), '').trim();
+      if (limpio.isEmpty) return;
+      await _tts.speak(limpio.length > 420 ? limpio.substring(0, 420) : limpio);
+    } catch (_) {}
+  }
+
   Future<void> _toggleMicrofono() async {
-    if (_cargando) return;
+    if (_cargando || _transcribiendo) return;
+
     if (_escuchando) {
-      await _speech.stop();
       _micPulseCtrl.stop();
       _micPulseCtrl.reset();
-      if (mounted) {
-        setState(() {
-          _escuchando = false;
-          _textoBaseVoz = _inputCtrl.text.trim();
-        });
+      setState(() {
+        _escuchando = false;
+        _transcribiendo = true;
+      });
+      try {
+        final path = await _recorder.stop();
+        if (path != null && path.isNotEmpty) {
+          final texto = await ApiService.transcribirAudioCopiloto(path);
+          try {
+            final f = File(path);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+          if (!mounted) return;
+          if (texto != null && texto.isNotEmpty) {
+            _inputCtrl.text = texto;
+            setState(() => _transcribiendo = false);
+            await _enviarMensaje(texto);
+            return;
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('No se detectó voz clara. Intenta nuevamente.')),
+            );
+          }
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _transcribiendo = false);
       }
       return;
     }
 
     try {
-      if (!_vozDisponible) {
-        _vozDisponible = await _speech.initialize(
-          onStatus: (status) {
-            if ((status == 'done' || status == 'notListening') && mounted) {
-              _micPulseCtrl.stop();
-              _micPulseCtrl.reset();
-              setState(() {
-                _escuchando = false;
-                _textoBaseVoz = _inputCtrl.text.trim();
-              });
-            }
-          },
-          onError: (err) {
-            if (mounted) {
-              _micPulseCtrl.stop();
-              _micPulseCtrl.reset();
-              setState(() {
-                _escuchando = false;
-                _textoBaseVoz = _inputCtrl.text.trim();
-              });
-              if (err.errorMsg != 'error_speech_timeout' &&
-                  err.errorMsg != 'error_no_match') {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Error de voz: ${err.errorMsg}')),
-                );
-              }
-            }
-          },
-        );
-      }
-
-      if (!_vozDisponible) {
+      final tienePermiso = await _recorder.hasPermission();
+      if (!tienePermiso) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text(
-                  'Activa el permiso de micrófono o el servicio de voz de Google.')),
+          const SnackBar(content: Text('Activa el permiso de micrófono para usar el dictado por voz.')),
         );
         return;
       }
-
-      _textoBaseVoz = _inputCtrl.text.trim();
+      final dir = await getTemporaryDirectory();
+      final path = '${dir.path}/copiloto_voz_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _recorder.start(
+        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 16000),
+        path: path,
+      );
+      if (!mounted) return;
       setState(() => _escuchando = true);
       _micPulseCtrl.repeat(reverse: true);
-
-      await _speech.listen(
-        listenFor: const Duration(seconds: 60),
-        pauseFor: const Duration(seconds: 10),
-        listenOptions: SpeechListenOptions(
-          partialResults: true,
-          cancelOnError: false,
-          listenMode: ListenMode.dictation,
-        ),
-        onResult: (result) {
-          if (!mounted) return;
-          final nuevo = result.recognizedWords.trim();
-          final combinado = _textoBaseVoz.isEmpty
-              ? nuevo
-              : (nuevo.isEmpty ? _textoBaseVoz : '$_textoBaseVoz $nuevo');
-          _inputCtrl.text = combinado;
-          _inputCtrl.selection = TextSelection.fromPosition(
-            TextPosition(offset: _inputCtrl.text.length),
-          );
-          if (result.finalResult) {
-            _textoBaseVoz = combinado;
-          }
-        },
-      );
     } catch (e) {
       _micPulseCtrl.stop();
       _micPulseCtrl.reset();
       if (mounted) {
         setState(() => _escuchando = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo iniciar el micrófono: $e')),
+          SnackBar(content: Text('No se pudo iniciar la grabación: $e')),
         );
       }
     }
@@ -273,12 +279,13 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
     if (texto.isEmpty || _cargando) return;
 
     if (_escuchando) {
-      await _speech.stop();
+      try {
+        await _recorder.stop();
+      } catch (_) {}
       _micPulseCtrl.stop();
       _micPulseCtrl.reset();
       _escuchando = false;
     }
-    _textoBaseVoz = '';
     if (textoDirecto == null) _inputCtrl.clear();
 
     final historial = _mensajes
@@ -336,6 +343,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
     });
     _guardarCache();
     _scrollAlFinal();
+    _leerEnVozAlta(msgBot['content'].toString());
 
     if (accion == 'NAVEGAR' && resp['rutaDestino'] != null) {
       final ruta = resp['rutaDestino'].toString();
@@ -603,6 +611,18 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                     ),
                   ),
                   IconButton(
+                    icon: Icon(
+                      _ttsActivo ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                      color: _ttsActivo ? AppTheme.accent : faintColor,
+                      size: 20,
+                    ),
+                    onPressed: () {
+                      setState(() => _ttsActivo = !_ttsActivo);
+                      if (!_ttsActivo) _tts.stop();
+                    },
+                    tooltip: _ttsActivo ? 'Silenciar lectura en voz alta' : 'Leer respuestas en voz alta',
+                  ),
+                  IconButton(
                     icon: Icon(Icons.refresh_rounded, color: faintColor, size: 20),
                     onPressed: _limpiarChat,
                     tooltip: 'Limpiar conversación',
@@ -688,29 +708,30 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                         ),
                       ),
 
-                      // Tarjetas clicables de aulas / navegacion
+                      // Tarjetas clicables Spotlight Liquid Glass
                       if (opciones != null && opciones.isNotEmpty)
                         ...opciones.map((op) {
                           final badge = (op['badge'] ?? '').toString();
                           final alDia = badge.startsWith('0 ');
-                          return InkWell(
-                            onTap: () async {
-                              Navigator.of(context).pop();
-                              await widget.onNavigateRoute(
-                                  (op['ruta'] ?? '/dashboard').toString());
-                            },
-                            borderRadius: BorderRadius.circular(13),
-                            child: Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.only(bottom: 6),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: surfaceColor,
-                                borderRadius: BorderRadius.circular(13),
-                                border: Border.all(color: borderColor),
-                              ),
-                              child: Row(
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 7),
+                            child: InkWell(
+                              onTap: () async {
+                                Navigator.of(context).pop();
+                                await widget.onNavigateRoute(
+                                    (op['ruta'] ?? '/dashboard').toString());
+                              },
+                              borderRadius: BorderRadius.circular(15),
+                              child: LiquidGlassContainer(
+                                blur: 12,
+                                borderRadius: 15,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 10),
+                                border: Border.all(
+                                  color: AppTheme.accent.withValues(alpha: 0.35),
+                                  width: 1.2,
+                                ),
+                                child: Row(
                                 children: [
                                   const Icon(Icons.explore_outlined,
                                       size: 16, color: AppTheme.accent),
@@ -767,6 +788,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                                   ),
                                 ],
                               ),
+                            ),
                             ),
                           );
                         }),
@@ -904,29 +926,40 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                 ),
               ),
 
-            // Indicador de grabacion activa
-            if (_escuchando)
+            // Indicador de grabacion o transcripcion activa
+            if (_escuchando || _transcribiendo)
               Container(
                 width: double.infinity,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                color: Colors.redAccent.withValues(alpha: 0.14),
+                color: (_escuchando ? Colors.redAccent : AppTheme.accent)
+                    .withValues(alpha: 0.14),
                 child: Row(
                   children: [
-                    FadeTransition(
-                      opacity: Tween<double>(begin: 0.35, end: 1.0)
-                          .animate(_micPulseCtrl),
-                      child: const Icon(Icons.fiber_manual_record_rounded,
-                          color: Colors.redAccent, size: 12),
-                    ),
+                    if (_escuchando)
+                      FadeTransition(
+                        opacity: Tween<double>(begin: 0.35, end: 1.0)
+                            .animate(_micPulseCtrl),
+                        child: const Icon(Icons.fiber_manual_record_rounded,
+                            color: Colors.redAccent, size: 12),
+                      )
+                    else
+                      const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: AppTheme.accent),
+                      ),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Grabando voz... toca el micrófono para pausar o continuar',
+                        _escuchando
+                            ? 'Grabando audio... toca el micrófono para enviar a Whisper'
+                            : 'Transcribiendo voz con Groq Whisper...',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: Colors.redAccent,
+                          color: _escuchando ? Colors.redAccent : AppTheme.accentDark,
                         ),
                       ),
                     ),
@@ -955,7 +988,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                       borderRadius: BorderRadius.circular(14),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        onTap: _cargando ? null : _toggleMicrofono,
+                        onTap: (_cargando || _transcribiendo) ? null : _toggleMicrofono,
                         child: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
@@ -1048,15 +1081,13 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
         tipo == 'GESTIONAR_TAREA' || tipo == 'GESTIONAR_PLANTILLA_TAREA';
     final items = conf['items'] as List?;
 
-    return Container(
-      width: double.infinity,
+    return LiquidGlassContainer(
+      blur: 14,
+      borderRadius: 16,
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.amber.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
-      ),
+      padding: const EdgeInsets.all(13),
+      color: Colors.amber.withValues(alpha: 0.10),
+      border: Border.all(color: Colors.amber.withValues(alpha: 0.5), width: 1.3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

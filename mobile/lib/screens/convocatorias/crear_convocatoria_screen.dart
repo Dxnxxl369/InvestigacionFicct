@@ -52,6 +52,8 @@ class _CrearConvocatoriaScreenState extends State<CrearConvocatoriaScreen> {
   String? _archivoInformacionNombre;
   PlatformFile? _archivoInformacionPendiente;
   int _modoImagen = 0; // 0: Prediseñadas, 1: URL Personalizada, 2: Subir Archivo
+  int _currentStep = 1; // 1..4
+  bool _viewModeSteps = true; // true: 4 Pasos, false: Directo (Todo en uno)
 
   // Catálogo de docentes de la base de datos
   List<Map<String, dynamic>> _docentesDisponibles = [];
@@ -578,607 +580,831 @@ class _CrearConvocatoriaScreenState extends State<CrearConvocatoriaScreen> {
     }
   }
 
+  void _abrirAgenteIA() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => AgenteConvocatoriaScreen(
+          onBack: () => Navigator.of(ctx).pop(),
+          borradorInicial: {
+            'tipo': _tipo,
+            'modalidadInscripcion': _modalidadInscripcion,
+            'titulo': _tituloCtrl.text,
+            'descripcion': _descCtrl.text,
+            'cuposMinEquipo': int.tryParse(_cuposMinCtrl.text) ?? 2,
+            'cuposMaxEquipo': int.tryParse(_cuposMaxCtrl.text) ?? 5,
+            'requisitos': _restricciones,
+            'selectedDocenteIds': _selectedDocenteIds.toList(),
+          },
+        ),
+      ),
+    );
+  }
+
+  bool _validarPaso1() {
+    final titulo = _tituloCtrl.text.trim();
+    final desc = _descCtrl.text.trim();
+    if (titulo.length < 5) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppTheme.danger,
+          content: Text('El título es obligatorio (mínimo 5 caracteres).'),
+        ),
+      );
+      return false;
+    }
+    if (desc.length < 10) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppTheme.danger,
+          content: Text('La descripción es obligatoria (mínimo 10 caracteres).'),
+        ),
+      );
+      return false;
+    }
+    return true;
+  }
+
+  void _irAStep(int step) {
+    if (step > 1 && _currentStep == 1 && !_validarPaso1()) return;
+    setState(() => _currentStep = step);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surfaceColor = isDark ? AppTheme.darkPaperRaised : AppTheme.paperRaised;
+    final sunkenColor = isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken;
+    final borderColor = isDark ? AppTheme.darkLine : AppTheme.line;
+    final textColor = isDark ? AppTheme.darkInk : AppTheme.ink;
+    final softColor = isDark ? AppTheme.darkInkSoft : AppTheme.inkSoft;
+    final faintColor = AppTheme.inkFaint;
+
+    const stepNames = ['Identidad', 'Plazos', 'Bases', 'Equipo'];
 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           onPressed: widget.onBack,
         ),
-        title: Text(isEditing ? 'Editar Convocatoria' : 'Crear Convocatoria'),
-        actions: [
-          if (!isEditing)
-            IconButton(
-              icon: const Icon(Icons.auto_awesome_rounded, color: AppTheme.accent),
-              tooltip: 'Crear con Agente IA',
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (ctx) => AgenteConvocatoriaScreen(
-                      onBack: () => Navigator.of(ctx).pop(),
-                      borradorInicial: {
-                        'tipo': _tipo,
-                        'modalidadInscripcion': _modalidadInscripcion,
-                        'titulo': _tituloCtrl.text,
-                        'descripcion': _descCtrl.text,
-                        'cuposMinEquipo': int.tryParse(_cuposMinCtrl.text) ?? 2,
-                        'cuposMaxEquipo': int.tryParse(_cuposMaxCtrl.text) ?? 5,
-                        'requisitos': _restricciones,
-                        'selectedDocenteIds': _selectedDocenteIds.toList(),
-                      },
-                    ),
-                  ),
-                );
-              },
+        centerTitle: false,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              isEditing ? 'Editar Convocatoria' : 'Nueva Convocatoria',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
+            Text(
+              _viewModeSteps
+                  ? 'Paso $_currentStep de 4 · ${stepNames[_currentStep - 1]}'
+                  : 'Vista directa · Todos los campos',
+              style: TextStyle(fontSize: 11, color: faintColor, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+        actions: [
+          Container(
+            margin: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: sunkenColor,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: borderColor),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ModeTogglePill(
+                  label: '4 Pasos',
+                  selected: _viewModeSteps,
+                  surfaceColor: surfaceColor,
+                  textColor: textColor,
+                  softColor: softColor,
+                  onTap: () => setState(() => _viewModeSteps = true),
+                ),
+                _ModeTogglePill(
+                  label: 'Directo',
+                  selected: !_viewModeSteps,
+                  surfaceColor: surfaceColor,
+                  textColor: textColor,
+                  softColor: softColor,
+                  onTap: () => setState(() => _viewModeSteps = false),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 40),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Banner para invocar al Agente IA Conversacional
-              if (!isEditing) ...[
-                InkWell(
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (ctx) => AgenteConvocatoriaScreen(
-                          onBack: () => Navigator.of(ctx).pop(),
-                          borradorInicial: {
-                            'tipo': _tipo,
-                            'modalidadInscripcion': _modalidadInscripcion,
-                            'titulo': _tituloCtrl.text,
-                            'descripcion': _descCtrl.text,
-                            'cuposMinEquipo': int.tryParse(_cuposMinCtrl.text) ?? 2,
-                            'cuposMaxEquipo': int.tryParse(_cuposMaxCtrl.text) ?? 5,
-                            'requisitos': _restricciones,
-                            'selectedDocenteIds': _selectedDocenteIds.toList(),
-                          },
-                        ),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Colors.indigo.withValues(alpha: 0.12),
-                          AppTheme.accent.withValues(alpha: 0.12),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.indigo.withValues(alpha: 0.3)),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.auto_awesome_rounded, color: Colors.indigo, size: 22),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+      body: Form(
+        key: _formKey,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!isEditing) ...[
+                      InkWell(
+                        onTap: _abrirAgenteIA,
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: isDark
+                                  ? [
+                                      AppTheme.seal.withValues(alpha: 0.55),
+                                      AppTheme.accent.withValues(alpha: 0.18),
+                                    ]
+                                  : [
+                                      AppTheme.primary.withValues(alpha: 0.05),
+                                      AppTheme.accent.withValues(alpha: 0.12),
+                                    ],
+                            ),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppTheme.accent.withValues(alpha: 0.35)),
+                          ),
+                          child: Row(
                             children: [
-                              Text(
-                                'Crear con Agente IA Conversacional',
-                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.indigo),
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: isDark ? AppTheme.accent : AppTheme.primary,
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 19),
                               ),
-                              Text(
-                                'Conversa con la IA y deja que estructure el evento por ti',
-                                style: TextStyle(fontSize: 10.5, color: AppTheme.inkSoft),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Crear con Agente IA (Voz o Texto)',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: textColor,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      'Describe el evento y la IA estructura los campos por ti',
+                                      style: TextStyle(fontSize: 11, color: softColor),
+                                    ),
+                                  ],
+                                ),
                               ),
+                              Icon(Icons.chevron_right_rounded, color: softColor),
                             ],
                           ),
                         ),
-                        Icon(Icons.chevron_right_rounded, color: Colors.indigo),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              // Banner informativo institucional
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppTheme.accentSoft,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.accent.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.admin_panel_settings_rounded, color: AppTheme.accent, size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        isEditing
-                            ? 'Edición Administrativa FICCT: Modifica los parámetros, docentes responsables y requisitos del evento.'
-                            : 'Panel de Administración FICCT: Define los parámetros, restricciones y encargados académicos de la nueva convocatoria.',
-                        style: const TextStyle(fontSize: 11.5, color: AppTheme.accentDark, height: 1.3),
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    if (_viewModeSteps) ...[
+                      Row(
+                        children: List.generate(4, (idx) {
+                          final stepNum = idx + 1;
+                          final active = _currentStep == stepNum;
+                          final done = _currentStep > stepNum;
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(right: idx < 3 ? 6 : 0),
+                              child: InkWell(
+                                onTap: () => _irAStep(stepNum),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                                  decoration: BoxDecoration(
+                                    color: active ? AppTheme.accentSoft : surfaceColor,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: active
+                                          ? AppTheme.accent
+                                          : done
+                                              ? AppTheme.accent.withValues(alpha: 0.45)
+                                              : borderColor,
+                                      width: active ? 1.5 : 1,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        'PASO $stepNum',
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: active || done ? AppTheme.accentDark : faintColor,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        stepNames[idx],
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: active && isDark ? AppTheme.ink : textColor,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+
+                    // PASO 1: IDENTIDAD
+                    if (!_viewModeSteps || _currentStep == 1)
+                      _buildStepCard(
+                        stepNumber: 1,
+                        title: '1. Identidad del Evento',
+                        surfaceColor: surfaceColor,
+                        borderColor: borderColor,
+                        textColor: textColor,
+                        children: [
+                          Text(
+                            'Tipo de actividad',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: textColor),
+                          ),
+                          const SizedBox(height: 8),
+                          GridView.count(
+                            crossAxisCount: 2,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 2.15,
+                            children: [
+                              _buildTipoCard('FERIA', 'Feria', 'Exposición', Icons.science_rounded, isDark, sunkenColor, borderColor, textColor, softColor),
+                              _buildTipoCard('HACKATHON', 'Hackathon', 'Reto intensivo', Icons.code_rounded, isDark, sunkenColor, borderColor, textColor, softColor),
+                              _buildTipoCard('CONCURSO', 'Concurso', 'Competencia', Icons.emoji_events_rounded, isDark, sunkenColor, borderColor, textColor, softColor),
+                              _buildTipoCard('INVESTIGACION', 'Investigación', 'Artículos', Icons.menu_book_rounded, isDark, sunkenColor, borderColor, textColor, softColor),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _tituloCtrl,
+                            maxLength: 120,
+                            decoration: const InputDecoration(
+                              labelText: 'Título de la Convocatoria *',
+                              hintText: 'Ej. Feria Científica FICCT 2026',
+                              prefixIcon: Icon(Icons.title_rounded),
+                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) return 'El título es obligatorio';
+                              if (val.trim().length < 5) return 'Mínimo 5 caracteres';
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _descCtrl,
+                            maxLines: 4,
+                            decoration: const InputDecoration(
+                              labelText: 'Descripción y Objetivos *',
+                              hintText: 'Detalla las metas, público objetivo y alcance...',
+                              alignLabelWithHint: true,
+                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) return 'La descripción es obligatoria';
+                              if (val.trim().length < 10) return 'Mínimo 10 caracteres';
+                              return null;
+                            },
+                          ),
+                        ],
+                      ),
+
+                    if (!_viewModeSteps) const SizedBox(height: 14),
+
+                    // PASO 2: MODALIDAD Y PLAZOS
+                    if (!_viewModeSteps || _currentStep == 2)
+                      _buildStepCard(
+                        stepNumber: 2,
+                        title: '2. Modalidad y Plazos',
+                        surfaceColor: surfaceColor,
+                        borderColor: borderColor,
+                        textColor: textColor,
+                        children: [
+                          Text(
+                            'Modalidad de inscripción',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: textColor),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: sunkenColor,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: _SegmentButton(
+                                    icon: Icons.groups_rounded,
+                                    label: 'Grupal',
+                                    selected: _modalidadInscripcion == 'GRUPAL',
+                                    surfaceColor: surfaceColor,
+                                    textColor: textColor,
+                                    softColor: softColor,
+                                    onTap: () => setState(() => _modalidadInscripcion = 'GRUPAL'),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: _SegmentButton(
+                                    icon: Icons.person_rounded,
+                                    label: 'Individual',
+                                    selected: _modalidadInscripcion == 'INDIVIDUAL',
+                                    surfaceColor: surfaceColor,
+                                    textColor: textColor,
+                                    softColor: softColor,
+                                    onTap: () => setState(() => _modalidadInscripcion = 'INDIVIDUAL'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_modalidadInscripcion == 'GRUPAL') ...[
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _cuposMinCtrl,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                    decoration: const InputDecoration(
+                                      labelText: 'Mín. Integrantes',
+                                      prefixIcon: Icon(Icons.person_outline_rounded),
+                                    ),
+                                    validator: (val) {
+                                      final n = int.tryParse(val ?? '');
+                                      if (n == null || n < 1) return 'Mín 1';
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _cuposMaxCtrl,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                    decoration: const InputDecoration(
+                                      labelText: 'Máx. Integrantes',
+                                      prefixIcon: Icon(Icons.group_outlined),
+                                    ),
+                                    validator: (val) {
+                                      final n = int.tryParse(val ?? '');
+                                      if (n == null || n < 1) return 'Mín 1';
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          InkWell(
+                            onTap: _selectFechaCierre,
+                            borderRadius: BorderRadius.circular(14),
+                            child: InputDecorator(
+                              decoration: const InputDecoration(
+                                labelText: 'Fecha Límite de Inscripción',
+                                prefixIcon: Icon(Icons.calendar_month_rounded),
+                                suffixIcon: Icon(Icons.arrow_drop_down_rounded),
+                              ),
+                              child: Text(
+                                '${_fechaCierre.day.toString().padLeft(2, '0')}/${_fechaCierre.month.toString().padLeft(2, '0')}/${_fechaCierre.year}',
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                    if (!_viewModeSteps) const SizedBox(height: 14),
+
+                    // PASO 3: BASES Y PORTADA
+                    if (!_viewModeSteps || _currentStep == 3)
+                      _buildStepCard(
+                        stepNumber: 3,
+                        title: '3. Bases, Requisitos y Portada',
+                        surfaceColor: surfaceColor,
+                        borderColor: borderColor,
+                        textColor: textColor,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.rule_rounded, size: 17, color: AppTheme.accent),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Requisitos de Admisión',
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textColor),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _nuevaRestriccionCtrl,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Ej. Presentar aval firmado del tutor...',
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  ),
+                                  onSubmitted: (_) => _agregarRestriccion(),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              ElevatedButton(
+                                onPressed: _agregarRestriccion,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.accent,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                ),
+                                child: const Icon(Icons.add_rounded, size: 18),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if (_restricciones.isEmpty)
+                            Text(
+                              'No hay requisitos agregados.',
+                              style: TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: faintColor),
+                            )
+                          else
+                            Column(
+                              children: _restricciones.asMap().entries.map((entry) {
+                                final idx = entry.key;
+                                final req = entry.value;
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 6),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: sunkenColor,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: borderColor),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.check_circle_outline_rounded, size: 15, color: AppTheme.accent),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          req,
+                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: textColor),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.close_rounded, size: 16, color: AppTheme.danger),
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                        tooltip: 'Eliminar requisito',
+                                        onPressed: () => _eliminarRestriccion(idx),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          const SizedBox(height: 14),
+                          Text(
+                            'Documento de bases (Opcional · PDF/DOCX)',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textColor),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: _isSubmitting ? null : _seleccionarArchivoInformacion,
+                            icon: const Icon(Icons.attach_file_rounded, size: 17),
+                            label: Text(
+                              _archivoInformacionPendiente?.name ??
+                                  _archivoInformacionNombre ??
+                                  'Adjuntar archivo de bases',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (_archivoInformacionPendiente != null || _archivoInformacionUrl != null)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: () => setState(() {
+                                  _archivoInformacionPendiente = null;
+                                  _archivoInformacionUrl = null;
+                                  _archivoInformacionNombre = null;
+                                }),
+                                icon: const Icon(Icons.close_rounded, size: 15, color: AppTheme.danger),
+                                label: const Text('Quitar archivo', style: TextStyle(fontSize: 11.5, color: AppTheme.danger)),
+                              ),
+                            ),
+                          const SizedBox(height: 14),
+                          Text(
+                            'Imagen de Portada',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textColor),
+                          ),
+                          const SizedBox(height: 8),
+                          SegmentedButton<int>(
+                            segments: const [
+                              ButtonSegment(value: 0, label: Text('Prediseñadas', style: TextStyle(fontSize: 11))),
+                              ButtonSegment(value: 1, label: Text('Por URL', style: TextStyle(fontSize: 11))),
+                              ButtonSegment(value: 2, label: Text('Subir', style: TextStyle(fontSize: 11))),
+                            ],
+                            selected: {_modoImagen},
+                            onSelectionChanged: (val) => setState(() => _modoImagen = val.first),
+                          ),
+                          const SizedBox(height: 10),
+                          if (_modoImagen == 0)
+                            SizedBox(
+                              height: 76,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: _imagenesPredeterminadas.length,
+                                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                itemBuilder: (context, idx) {
+                                  final img = _imagenesPredeterminadas[idx];
+                                  final isSel = _imagenSeleccionada == img['url'];
+                                  return InkWell(
+                                    onTap: () => setState(() => _imagenSeleccionada = img['url']),
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Container(
+                                      width: 96,
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: isSel ? AppTheme.accent : borderColor,
+                                          width: isSel ? 2.5 : 1,
+                                        ),
+                                        image: DecorationImage(
+                                          image: NetworkImage(img['url']!),
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                      child: isSel
+                                          ? Container(
+                                              decoration: BoxDecoration(
+                                                color: AppTheme.accent.withValues(alpha: 0.35),
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: const Center(
+                                                child: Icon(Icons.check_circle_rounded, color: Colors.white, size: 24),
+                                              ),
+                                            )
+                                          : null,
+                                    ),
+                                  );
+                                },
+                              ),
+                            )
+                          else if (_modoImagen == 1) ...[
+                            TextFormField(
+                              controller: _urlImagenCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'URL de la imagen (HTTPS)',
+                                hintText: 'https://ejemplo.com/portada.jpg',
+                                prefixIcon: Icon(Icons.link_rounded),
+                              ),
+                              onChanged: (val) => setState(() => _imagenSeleccionada = val.trim()),
+                            ),
+                            if (_imagenSeleccionada != null && _imagenSeleccionada!.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.network(
+                                  _imagenSeleccionada!,
+                                  height: 100,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Container(
+                                    height: 60,
+                                    color: sunkenColor,
+                                    alignment: Alignment.center,
+                                    child: const Text('URL inválida o no accesible', style: TextStyle(fontSize: 11, color: AppTheme.danger)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ] else ...[
+                            OutlinedButton.icon(
+                              onPressed: _isUploadingImage ? null : _pickAndUploadImage,
+                              icon: _isUploadingImage
+                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : const Icon(Icons.cloud_upload_rounded),
+                              label: Text(_isUploadingImage ? 'Subiendo imagen...' : 'Seleccionar Imagen del Dispositivo'),
+                            ),
+                            if (_imagenSeleccionada != null && _imagenSeleccionada!.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.network(
+                                  _imagenSeleccionada!.startsWith('http')
+                                      ? _imagenSeleccionada!
+                                      : '${ApiService.baseUrl.replaceAll('/api', '')}$_imagenSeleccionada',
+                                  height: 110,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Container(
+                                    height: 60,
+                                    color: sunkenColor,
+                                    alignment: Alignment.center,
+                                    child: const Text('Imagen cargada localmente', style: TextStyle(fontSize: 11, color: AppTheme.accentDark)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ],
+                      ),
+
+                    if (!_viewModeSteps) const SizedBox(height: 14),
+
+                    // PASO 4: DOCENTES Y PUBLICACIÓN
+                    if (!_viewModeSteps || _currentStep == 4)
+                      _buildStepCard(
+                        stepNumber: 4,
+                        title: '4. Docentes y Publicación',
+                        surfaceColor: surfaceColor,
+                        borderColor: borderColor,
+                        textColor: textColor,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.school_rounded, size: 18, color: AppTheme.accent),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Docentes Responsables',
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textColor),
+                              ),
+                              const Spacer(),
+                              TextButton.icon(
+                                onPressed: _cargandoEncargados ? null : _showBuscarDocentesModal,
+                                icon: const Icon(Icons.search_rounded, size: 16),
+                                label: const Text('Buscar / Asignar', style: TextStyle(fontSize: 12)),
+                              ),
+                            ],
+                          ),
+                          if (_cargandoEncargados)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: LinearProgressIndicator(color: AppTheme.accent),
+                            )
+                          else if (_selectedDocenteIds.isEmpty)
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: sunkenColor,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: borderColor),
+                              ),
+                              child: Text(
+                                'No hay docentes asignados. Presiona "Buscar / Asignar" para seleccionar uno o varios.',
+                                style: TextStyle(fontSize: 11.5, color: softColor, fontStyle: FontStyle.italic),
+                              ),
+                            )
+                          else
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _selectedDocenteIds.map((id) {
+                                final doc = _docentesDisponibles.firstWhere(
+                                  (d) => ((d['id'] as num?)?.toInt()) == id,
+                                  orElse: () => {'nombre': 'Docente', 'apellido': '#$id', 'email': ''},
+                                );
+                                final nombre = '${doc['nombre'] ?? ""} ${doc['apellido'] ?? ""}'.trim();
+                                return InputChip(
+                                  avatar: CircleAvatar(
+                                    backgroundColor: AppTheme.accent,
+                                    child: Text(
+                                      nombre.isNotEmpty ? nombre[0].toUpperCase() : 'D',
+                                      style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                  label: Text(
+                                    nombre.isNotEmpty ? nombre : doc['email'] ?? 'Docente',
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  backgroundColor: AppTheme.accentSoft,
+                                  deleteIconColor: AppTheme.accentDark,
+                                  onDeleted: () => setState(() => _selectedDocenteIds.remove(id)),
+                                );
+                              }).toList(),
+                            ),
+                          const SizedBox(height: 16),
+                          _buildChecklistConfiguracion(
+                            surfaceColor: surfaceColor,
+                            sunkenColor: sunkenColor,
+                            borderColor: borderColor,
+                            textColor: textColor,
+                            faintColor: faintColor,
+                          ),
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: sunkenColor,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _publicarInmediatamente ? Icons.public_rounded : Icons.edit_note_rounded,
+                                  color: _publicarInmediatamente ? AppTheme.accent : AppTheme.gold,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _publicarInmediatamente ? 'Estado: Publicada' : 'Estado: Borrador',
+                                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textColor),
+                                      ),
+                                      Text(
+                                        _publicarInmediatamente
+                                            ? 'Visible para todos los estudiantes en el portal'
+                                            : 'Solo visible en el panel hasta su publicación',
+                                        style: TextStyle(fontSize: 10.5, color: softColor),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Switch(
+                                  value: _publicarInmediatamente,
+                                  activeColor: AppTheme.accent,
+                                  onChanged: (val) => setState(() => _publicarInmediatamente = val),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+            ),
 
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Título
-                      TextFormField(
-                        controller: _tituloCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Título de la Convocatoria / Feria *',
-                          hintText: 'Ej. Feria Científica FICCT 2026 - I',
-                          prefixIcon: Icon(Icons.title_rounded),
-                        ),
-                        validator: (val) {
-                          if (val == null || val.trim().isEmpty) return 'El título es obligatorio';
-                          if (val.trim().length < 5) return 'Mínimo 5 caracteres';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Tipo de Convocatoria
-                      DropdownButtonFormField<String>(
-                        value: _tipo,
-                        decoration: const InputDecoration(
-                          labelText: 'Tipo de Evento Académico',
-                          prefixIcon: Icon(Icons.category_rounded),
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 'FERIA', child: Text('Feria de Ciencias & Robótica')),
-                          DropdownMenuItem(value: 'HACKATHON', child: Text('Hackathon Tecnológico')),
-                          DropdownMenuItem(value: 'CONCURSO', child: Text('Concurso de Programación')),
-                          DropdownMenuItem(value: 'INVESTIGACION', child: Text('Investigación & Taller de Grado')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() {
-                              _tipo = val;
-                              _modalidadInscripcion = val == 'FERIA' ? 'GRUPAL' : 'INDIVIDUAL';
-                            });
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      const Text('Modalidad de inscripción', style: TextStyle(fontWeight: FontWeight.bold)),
-                      ChoiceChip(label: const Text('Individual'), selected: _modalidadInscripcion == 'INDIVIDUAL',
-                        onSelected: (_) => setState(() => _modalidadInscripcion = 'INDIVIDUAL')),
-                      ChoiceChip(label: const Text('Grupal'), selected: _modalidadInscripcion == 'GRUPAL',
-                        onSelected: (_) => setState(() => _modalidadInscripcion = 'GRUPAL')),
-                      const SizedBox(height: 8),
-
-                      // Descripción
-                      TextFormField(
-                        controller: _descCtrl,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                          labelText: 'Descripción y Objetivos *',
-                          hintText: 'Detalla las metas, público objetivo y lineamientos del evento...',
-                          alignLabelWithHint: true,
-                        ),
-                        validator: (val) {
-                          if (val == null || val.trim().isEmpty) return 'La descripción es obligatoria';
-                          if (val.trim().length < 10) return 'Mínimo 10 caracteres';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      const Text('Archivo con información del evento (opcional)',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 6),
-                      const Text('PDF, DOC o DOCX con bases o indicaciones.'),
-                      OutlinedButton.icon(
-                        onPressed: _isSubmitting ? null : _seleccionarArchivoInformacion,
-                        icon: const Icon(Icons.attach_file),
-                        label: const Text('Seleccionar archivo'),
-                      ),
-                      if (_archivoInformacionPendiente != null || _archivoInformacionUrl != null)
-                        Row(children: [
-                          Expanded(child: Text(_archivoInformacionPendiente?.name
-                            ?? _archivoInformacionNombre ?? 'Archivo actual')),
-                          IconButton(icon: const Icon(Icons.close), tooltip: 'Quitar archivo',
-                            onPressed: () => setState(() {
-                              _archivoInformacionPendiente = null;
-                              _archivoInformacionUrl = null;
-                              _archivoInformacionNombre = null;
-                            })),
-                        ]),
-                      const SizedBox(height: 16),
-
-                      // Fecha Límite de Inscripción
-                      InkWell(
-                        onTap: _selectFechaCierre,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InputDecorator(
-                          decoration: const InputDecoration(
-                            labelText: 'Fecha Límite de Postulación / Inscripción',
-                            prefixIcon: Icon(Icons.calendar_month_rounded),
-                            suffixIcon: Icon(Icons.arrow_drop_down),
+            // Barra inferior fija
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              decoration: BoxDecoration(
+                color: surfaceColor,
+                border: Border(top: BorderSide(color: borderColor)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    if (_viewModeSteps && _currentStep > 1) ...[
+                      Expanded(
+                        flex: 2,
+                        child: OutlinedButton(
+                          onPressed: _isSubmitting ? null : () => setState(() => _currentStep--),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
-                          child: Text(
-                            '${_fechaCierre.day.toString().padLeft(2, '0')}/${_fechaCierre.month.toString().padLeft(2, '0')}/${_fechaCierre.year}',
-                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                          ),
+                          child: const Text('Anterior', style: TextStyle(fontWeight: FontWeight.bold)),
                         ),
                       ),
-                      const SizedBox(height: 16),
-
-                      // Integrantes por Equipo (Min y Max)
-                      if (_modalidadInscripcion == 'GRUPAL') Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _cuposMinCtrl,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                              decoration: const InputDecoration(
-                                labelText: 'Mín. Integrantes',
-                                prefixIcon: Icon(Icons.person_rounded),
-                              ),
-                              validator: (val) {
-                                final n = int.tryParse(val ?? '');
-                                if (n == null || n < 1) return 'Mín 1';
-                                return null;
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      flex: 3,
+                      child: ElevatedButton(
+                        onPressed: _isSubmitting
+                            ? null
+                            : () {
+                                if (_viewModeSteps && _currentStep < 4) {
+                                  _irAStep(_currentStep + 1);
+                                } else {
+                                  if (!_validarPaso1()) {
+                                    if (_viewModeSteps) setState(() => _currentStep = 1);
+                                    return;
+                                  }
+                                  _handleSubmit();
+                                }
                               },
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _cuposMaxCtrl,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                              decoration: const InputDecoration(
-                                labelText: 'Máx. Integrantes',
-                                prefixIcon: Icon(Icons.group_rounded),
-                              ),
-                              validator: (val) {
-                                final n = int.tryParse(val ?? '');
-                                if (n == null || n < 1) return 'Mín 1';
-                                return null;
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-
-                      // ==========================================
-                      // PARÁMETRO: ASIGNACIÓN DE DOCENTES (MÚLTIPLES)
-                      // ==========================================
-                      Row(
-                        children: [
-                          const Icon(Icons.school_rounded, size: 18, color: AppTheme.accent),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'Docentes Responsables',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                          ),
-                          const Spacer(),
-                          TextButton.icon(
-                            onPressed: _cargandoEncargados ? null : _showBuscarDocentesModal,
-                            icon: const Icon(Icons.search_rounded, size: 16),
-                            label: const Text('Buscar / Asignar', style: TextStyle(fontSize: 12)),
-                          ),
-                        ],
-                      ),
-                      if (_cargandoEncargados)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: LinearProgressIndicator(color: AppTheme.accent),
-                        )
-                      else if (_selectedDocenteIds.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: isDark ? AppTheme.darkLine : AppTheme.line),
-                          ),
-                          child: const Text(
-                            'No hay docentes asignados. Presiona "Buscar / Asignar" para seleccionar uno o varios.',
-                            style: TextStyle(fontSize: 11.5, color: AppTheme.inkSoft, fontStyle: FontStyle.italic),
-                          ),
-                        )
-                      else
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: _selectedDocenteIds.map((id) {
-                            final doc = _docentesDisponibles.firstWhere(
-                              (d) => ((d['id'] as num?)?.toInt()) == id,
-                              orElse: () => {'nombre': 'Docente', 'apellido': '#$id', 'email': ''},
-                            );
-                            final nombre = '${doc['nombre'] ?? ""} ${doc['apellido'] ?? ""}'.trim();
-                            return InputChip(
-                              avatar: CircleAvatar(
-                                backgroundColor: AppTheme.accent,
-                                child: Text(
-                                  nombre.isNotEmpty ? nombre[0].toUpperCase() : 'D',
-                                  style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              label: Text(nombre.isNotEmpty ? nombre : doc['email'] ?? 'Docente', style: const TextStyle(fontSize: 11.5)),
-                              backgroundColor: AppTheme.accentSoft,
-                              deleteIconColor: AppTheme.accentDark,
-                              onDeleted: () => setState(() => _selectedDocenteIds.remove(id)),
-                            );
-                          }).toList(),
-                        ),
-                      const SizedBox(height: 18),
-
-                      // ==========================================
-                      // PARÁMETRO: FIJAR RESTRICCIONES & REQUISITOS
-                      // ==========================================
-                      const Row(
-                        children: [
-                          Icon(Icons.rule_rounded, size: 16, color: AppTheme.accent),
-                          SizedBox(width: 6),
-                          Text(
-                            'Restricciones y Requisitos de Admisión',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _nuevaRestriccionCtrl,
-                              decoration: const InputDecoration(
-                                hintText: 'Ej. Presentar aval firmado del tutor...',
-                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              ),
-                              onSubmitted: (_) => _agregarRestriccion(),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
-                            onPressed: _agregarRestriccion,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.accent,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            ),
-                            child: const Icon(Icons.add, size: 18),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Lista de Restricciones añadidas
-                      if (_restricciones.isEmpty)
-                        const Text(
-                          'No hay restricciones fijadas.',
-                          style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: AppTheme.inkFaint),
-                        )
-                      else
-                        Column(
-                          children: _restricciones.asMap().entries.map((entry) {
-                            final idx = entry.key;
-                            final req = entry.value;
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 6),
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: isDark ? AppTheme.darkLine : AppTheme.line),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.check_circle_outline, size: 14, color: Color(0xFF10B981)),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      req,
-                                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.close_rounded, size: 16, color: AppTheme.danger),
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    tooltip: 'Eliminar restricción',
-                                    onPressed: () => _eliminarRestriccion(idx),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      const SizedBox(height: 18),
-
-                      // ==========================================
-                      // IMAGEN DE PORTADA (PREDETERMINADA, URL, SUBIDA)
-                      // ==========================================
-                      const Text(
-                        'Imagen de Portada del Evento',
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      // Selector de Modo de Imagen
-                      SegmentedButton<int>(
-                        segments: const [
-                          ButtonSegment(value: 0, label: Text('Prediseñadas', style: TextStyle(fontSize: 11))),
-                          ButtonSegment(value: 1, label: Text('Por URL', style: TextStyle(fontSize: 11))),
-                          ButtonSegment(value: 2, label: Text('Subir Archivo', style: TextStyle(fontSize: 11))),
-                        ],
-                        selected: {_modoImagen},
-                        onSelectionChanged: (val) => setState(() => _modoImagen = val.first),
-                      ),
-                      const SizedBox(height: 12),
-
-                      if (_modoImagen == 0) ...[
-                        SizedBox(
-                          height: 72,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: _imagenesPredeterminadas.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 8),
-                            itemBuilder: (context, idx) {
-                              final img = _imagenesPredeterminadas[idx];
-                              final isSel = _imagenSeleccionada == img['url'];
-                              return InkWell(
-                                onTap: () => setState(() => _imagenSeleccionada = img['url']),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  width: 90,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: isSel ? AppTheme.accent : (isDark ? AppTheme.darkLine : AppTheme.line),
-                                      width: isSel ? 2.5 : 1,
-                                    ),
-                                    image: DecorationImage(
-                                      image: NetworkImage(img['url']!),
-                                      fit: BoxFit.cover,
-                                    ),
-                                  ),
-                                  child: isSel
-                                      ? Container(
-                                          decoration: BoxDecoration(
-                                            color: AppTheme.accent.withValues(alpha: 0.4),
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: const Center(
-                                            child: Icon(Icons.check_circle, color: Colors.white, size: 24),
-                                          ),
-                                        )
-                                      : null,
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ] else if (_modoImagen == 1) ...[
-                        TextFormField(
-                          controller: _urlImagenCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'URL de la imagen (HTTPS)',
-                            hintText: 'https://ejemplo.com/portada.jpg',
-                            prefixIcon: Icon(Icons.link_rounded),
-                          ),
-                          onChanged: (val) => setState(() => _imagenSeleccionada = val.trim()),
-                        ),
-                        if (_imagenSeleccionada != null && _imagenSeleccionada!.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.network(
-                              _imagenSeleccionada!,
-                              height: 100,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(
-                                height: 60,
-                                color: isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken,
-                                alignment: Alignment.center,
-                                child: const Text('URL inválida o no accesible', style: TextStyle(fontSize: 11, color: AppTheme.danger)),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ] else ...[
-                        OutlinedButton.icon(
-                          onPressed: _isUploadingImage ? null : _pickAndUploadImage,
-                          icon: _isUploadingImage
-                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(Icons.cloud_upload_rounded),
-                          label: Text(_isUploadingImage ? 'Subiendo imagen...' : 'Seleccionar Imagen del Dispositivo'),
-                          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                        ),
-                        if (_imagenSeleccionada != null && _imagenSeleccionada!.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.network(
-                              _imagenSeleccionada!.startsWith('http')
-                                  ? _imagenSeleccionada!
-                                  : '${ApiService.baseUrl.replaceAll('/api', '')}$_imagenSeleccionada',
-                              height: 110,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(
-                                height: 60,
-                                color: isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken,
-                                alignment: Alignment.center,
-                                child: const Text('Imagen cargada localmente', style: TextStyle(fontSize: 11, color: AppTheme.accentDark)),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                      const SizedBox(height: 18),
-
-                      // Switch de Publicar Inmediatamente vs Borrador
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: isDark ? AppTheme.darkLine : AppTheme.line),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              _publicarInmediatamente ? Icons.public_rounded : Icons.edit_note_rounded,
-                              color: _publicarInmediatamente ? const Color(0xFF10B981) : Colors.amber,
-                              size: 22,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _publicarInmediatamente ? 'Estado: Publicada' : 'Estado: Borrador',
-                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                                  ),
-                                  Text(
-                                    _publicarInmediatamente
-                                        ? 'Visible para todos los estudiantes en el portal y catálogo'
-                                        : 'Solo visible en el panel administrativo hasta su publicación',
-                                    style: const TextStyle(fontSize: 10, color: AppTheme.inkSoft),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Switch(
-                              value: _publicarInmediatamente,
-                              activeColor: const Color(0xFF10B981),
-                              onChanged: (val) => setState(() => _publicarInmediatamente = val),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-
-                      // Botón Confirmar (Crear o Guardar Cambios)
-                      ElevatedButton(
-                        onPressed: _isSubmitting ? null : _handleSubmit,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _publicarInmediatamente ? const Color(0xFF10B981) : AppTheme.accent,
+                          backgroundColor: AppTheme.accent,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                         child: _isSubmitting
                             ? const SizedBox(
@@ -1190,27 +1416,332 @@ class _CrearConvocatoriaScreenState extends State<CrearConvocatoriaScreen> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Icon(
-                                    isEditing
-                                        ? Icons.save_rounded
-                                        : (_publicarInmediatamente ? Icons.publish_rounded : Icons.save_rounded),
+                                    (_viewModeSteps && _currentStep < 4)
+                                        ? Icons.arrow_forward_rounded
+                                        : (isEditing
+                                            ? Icons.save_rounded
+                                            : (_publicarInmediatamente ? Icons.publish_rounded : Icons.save_rounded)),
                                     size: 18,
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    isEditing
-                                        ? 'Guardar Cambios de la Convocatoria'
-                                        : (_publicarInmediatamente ? 'Publicar Convocatoria en Portal' : 'Guardar Convocatoria (Borrador)'),
+                                    (_viewModeSteps && _currentStep < 4)
+                                        ? 'Siguiente'
+                                        : (isEditing
+                                            ? 'Guardar Cambios'
+                                            : (_publicarInmediatamente ? 'Publicar Convocatoria' : 'Guardar Borrador')),
                                     style: const TextStyle(fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChecklistConfiguracion({
+    required Color surfaceColor,
+    required Color sunkenColor,
+    required Color borderColor,
+    required Color textColor,
+    required Color faintColor,
+  }) {
+    final checks = [
+      (
+        label: 'Título y descripción definidos',
+        ok: _tituloCtrl.text.trim().length >= 5 && _descCtrl.text.trim().length >= 10,
+      ),
+      (
+        label: 'Fecha límite configurada',
+        ok: _fechaCierre.isAfter(DateTime.now().subtract(const Duration(days: 1))),
+      ),
+      (
+        label: 'Requisitos de admisión agregados',
+        ok: _restricciones.isNotEmpty,
+      ),
+      (
+        label: 'Docente encargado asignado',
+        ok: _selectedDocenteIds.isNotEmpty,
+      ),
+    ];
+    final completados = checks.where((c) => c.ok).length;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: sunkenColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Estado de configuración',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: textColor),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppTheme.accentSoft,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$completados / 4 listo',
+                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppTheme.accentDark),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          ...checks.map(
+            (c) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2.5),
+              child: Row(
+                children: [
+                  Icon(
+                    c.ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    size: 15,
+                    color: c.ok ? AppTheme.accent : faintColor,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      c.label,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: c.ok ? FontWeight.w600 : FontWeight.normal,
+                        color: c.ok ? textColor : faintColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepCard({
+    required int stepNumber,
+    required String title,
+    required Color surfaceColor,
+    required Color borderColor,
+    required Color textColor,
+    required List<Widget> children,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: textColor),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppTheme.accentSoft,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'Paso $stepNumber/4',
+                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppTheme.accentDark),
+                ),
+              ),
+            ],
+          ),
+          Divider(height: 20, color: borderColor),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTipoCard(
+    String key,
+    String label,
+    String sub,
+    IconData icon,
+    bool isDark,
+    Color sunkenColor,
+    Color borderColor,
+    Color textColor,
+    Color softColor,
+  ) {
+    final active = _tipo == key;
+    return InkWell(
+      onTap: () {
+        setState(() {
+          _tipo = key;
+          _modalidadInscripcion = key == 'FERIA' ? 'GRUPAL' : 'INDIVIDUAL';
+        });
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: active ? AppTheme.accentSoft : sunkenColor,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: active ? AppTheme.accent : borderColor,
+            width: active ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: active ? AppTheme.accent : (isDark ? AppTheme.darkPaperRaised : AppTheme.paperRaised),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                icon,
+                size: 17,
+                color: active ? Colors.white : softColor,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: active && isDark ? AppTheme.ink : textColor,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    sub,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: active && isDark ? AppTheme.inkSoft : softColor,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeTogglePill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color surfaceColor;
+  final Color textColor;
+  final Color softColor;
+  final VoidCallback onTap;
+
+  const _ModeTogglePill({
+    required this.label,
+    required this.selected,
+    required this.surfaceColor,
+    required this.textColor,
+    required this.softColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? surfaceColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: selected ? textColor : softColor,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SegmentButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final Color surfaceColor;
+  final Color textColor;
+  final Color softColor;
+  final VoidCallback onTap;
+
+  const _SegmentButton({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.surfaceColor,
+    required this.textColor,
+    required this.softColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? surfaceColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: selected ? AppTheme.accent : softColor),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: selected ? textColor : softColor,
+              ),
+            ),
+          ],
         ),
       ),
     );

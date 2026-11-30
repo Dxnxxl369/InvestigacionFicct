@@ -574,6 +574,81 @@ class ApiService {
     if (res.statusCode != 200) throw Exception('No se pudo guardar la asignación');
   }
 
+  // Jurado: Listar proyectos/grupos asignados al jurado autenticado
+  static Future<List<Map<String, dynamic>>> getMisGruposJurado() async {
+    final headers = await _headers();
+    final res = await http
+        .get(Uri.parse('$baseUrl/jurado/grupos'), headers: headers)
+        .timeout(const Duration(seconds: 10));
+    if (res.statusCode == 200) {
+      return (jsonDecode(utf8.decode(res.bodyBytes)) as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    }
+    String msg = 'No se pudieron cargar los proyectos asignados.';
+    try {
+      final body = jsonDecode(utf8.decode(res.bodyBytes));
+      if (body is Map && body['error'] != null) msg = body['error'].toString();
+    } catch (_) {}
+    throw Exception(msg);
+  }
+
+  // Jurado: Detalle de grupo/proyecto con tareas visibles y rúbrica
+  static Future<Map<String, dynamic>> getDetalleGrupoJurado(
+    int convocatoriaId,
+    String tipo,
+    int proyectoId,
+  ) async {
+    final headers = await _headers();
+    final res = await http
+        .get(
+          Uri.parse('$baseUrl/jurado/convocatorias/$convocatoriaId/grupos/$tipo/$proyectoId'),
+          headers: headers,
+        )
+        .timeout(const Duration(seconds: 12));
+    if (res.statusCode == 200) {
+      return Map<String, dynamic>.from(jsonDecode(utf8.decode(res.bodyBytes)) as Map);
+    }
+    String msg = 'No se pudo cargar el detalle del proyecto.';
+    try {
+      final body = jsonDecode(utf8.decode(res.bodyBytes));
+      if (body is Map && body['error'] != null) msg = body['error'].toString();
+    } catch (_) {}
+    throw Exception(msg);
+  }
+
+  // Jurado: Enviar evaluación definitiva con rúbrica
+  static Future<Map<String, dynamic>> enviarEvaluacionJurado(
+    int convocatoriaId,
+    String tipo,
+    int proyectoId, {
+    required Map<String, String> valores,
+    String? comentarios,
+    dynamic formularioRevision,
+  }) async {
+    final headers = await _headers();
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/jurado/convocatorias/$convocatoriaId/grupos/$tipo/$proyectoId/evaluacion'),
+          headers: headers,
+          body: jsonEncode({
+            'valores': valores,
+            'comentarios': comentarios ?? '',
+            if (formularioRevision != null) 'formularioRevision': formularioRevision,
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+    if (res.statusCode == 200 || res.statusCode == 201) {
+      return Map<String, dynamic>.from(jsonDecode(utf8.decode(res.bodyBytes)) as Map);
+    }
+    String msg = 'No se pudo enviar la evaluación.';
+    try {
+      final body = jsonDecode(utf8.decode(res.bodyBytes));
+      if (body is Map && body['error'] != null) msg = body['error'].toString();
+    } catch (_) {}
+    throw Exception(msg);
+  }
+
   // Admin/Docente: Remover / Dar de baja a un participante (docente, jurado o estudiante)
   static Future<bool> removerParticipante(int convocatoriaId, int participanteId) async {
     try {
@@ -1870,6 +1945,39 @@ class ApiService {
         'mensaje': 'Error de conexión con el Copiloto: $e',
         'accion': 'NONE',
       };
+    }
+  }
+
+  /// Transcribe un archivo de audio usando Groq Whisper en el backend
+  static Future<String?> transcribirAudioCopiloto(String filePath) async {
+    try {
+      final token = await StorageService.getToken();
+      final req = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/copiloto/transcribir'),
+      );
+      if (token != null) {
+        req.headers['Authorization'] = 'Bearer $token';
+      }
+      req.files.add(await http.MultipartFile.fromPath('audio', filePath));
+
+      final streamed = await req.send().timeout(const Duration(seconds: 35));
+      final res = await http.Response.fromStream(streamed);
+      if (res.statusCode == 200) {
+        final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        return body['texto']?.toString().trim();
+      }
+      String errMsg = 'Error ${res.statusCode}';
+      try {
+        final parsed = jsonDecode(utf8.decode(res.bodyBytes));
+        if (parsed is Map && parsed['error'] != null) {
+          errMsg = parsed['error'].toString();
+        }
+      } catch (_) {}
+      throw Exception(errMsg);
+    } catch (e) {
+      debugPrint('[ApiService] Error en transcribirAudioCopiloto: $e');
+      rethrow;
     }
   }
 
