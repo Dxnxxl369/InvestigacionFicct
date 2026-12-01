@@ -521,16 +521,21 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   }
 
   TextSpan _formatearNegritas(String texto, Color textColor) {
-    final regex = RegExp(r'(\*\*[^*]+\*\*|\*[^*]+\*)');
+    // Convierte viñetas Markdown '* ' o '- ' al inicio de línea en '• ' para no romper negritas
+    final normalizado = texto.replaceAllMapped(
+      RegExp(r'^(\s*)[*-]\s+', multiLine: true),
+      (m) => '${m.group(1)}• ',
+    );
+    final regex = RegExp(r'(\*\*.+?\*\*|__.+?__|\*[^\s*][^*]*?\*)', dotAll: true);
     final spans = <TextSpan>[];
     int start = 0;
 
-    for (final match in regex.allMatches(texto)) {
+    for (final match in regex.allMatches(normalizado)) {
       if (match.start > start) {
-        spans.add(TextSpan(text: texto.substring(start, match.start)));
+        spans.add(TextSpan(text: normalizado.substring(start, match.start)));
       }
       final raw = match.group(0)!;
-      final clean = raw.startsWith('**')
+      final clean = (raw.startsWith('**') || raw.startsWith('__'))
           ? raw.substring(2, raw.length - 2)
           : raw.substring(1, raw.length - 1);
       spans.add(TextSpan(
@@ -539,8 +544,8 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       ));
       start = match.end;
     }
-    if (start < texto.length) {
-      spans.add(TextSpan(text: texto.substring(start)));
+    if (start < normalizado.length) {
+      spans.add(TextSpan(text: normalizado.substring(start)));
     }
     return TextSpan(
       style: TextStyle(color: textColor, fontSize: 13.5, height: 1.4),

@@ -630,6 +630,38 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
     );
   }
 
+  TextSpan _formatearNegritas(String texto, Color textColor) {
+    final normalizado = texto.replaceAllMapped(
+      RegExp(r'^(\s*)[*-]\s+', multiLine: true),
+      (m) => '${m.group(1)}• ',
+    );
+    final regex = RegExp(r'(\*\*.+?\*\*|__.+?__|\*[^\s*][^*]*?\*)', dotAll: true);
+    final spans = <TextSpan>[];
+    int start = 0;
+
+    for (final match in regex.allMatches(normalizado)) {
+      if (match.start > start) {
+        spans.add(TextSpan(text: normalizado.substring(start, match.start)));
+      }
+      final raw = match.group(0)!;
+      final clean = (raw.startsWith('**') || raw.startsWith('__'))
+          ? raw.substring(2, raw.length - 2)
+          : raw.substring(1, raw.length - 1);
+      spans.add(TextSpan(
+        text: clean,
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ));
+      start = match.end;
+    }
+    if (start < normalizado.length) {
+      spans.add(TextSpan(text: normalizado.substring(start)));
+    }
+    return TextSpan(
+      style: TextStyle(color: textColor, fontSize: 13, height: 1.38),
+      children: spans,
+    );
+  }
+
   Widget _buildBurbujaMensaje(String texto, bool esUsuario, bool isDark) {
     return Align(
       alignment: esUsuario ? Alignment.centerRight : Alignment.centerLeft,
@@ -674,14 +706,12 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
                   ],
                 ),
               ),
-            Text(
-              texto,
-              style: TextStyle(
-                fontSize: 13,
-                color: esUsuario
+            Text.rich(
+              _formatearNegritas(
+                texto,
+                esUsuario
                     ? Colors.white
                     : (isDark ? AppTheme.darkInk : AppTheme.ink),
-                height: 1.35,
               ),
             ),
           ],

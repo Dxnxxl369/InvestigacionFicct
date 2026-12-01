@@ -1948,6 +1948,17 @@ export const copilotoAPI = {
     });
     return handleResponse<CopilotoResponse>(res);
   },
+
+  async transcribirAudio(audioBlob: Blob): Promise<{ texto: string }> {
+    const formData = new FormData();
+    formData.append("audio", audioBlob, "voz.webm");
+    const res = await fetch(`${API_BASE_URL}/copiloto/transcribir`, {
+      method: "POST",
+      headers: { ...getAuthHeader() },
+      body: formData,
+    });
+    return handleResponse<{ texto: string }>(res);
+  },
 };
 
 export default api;

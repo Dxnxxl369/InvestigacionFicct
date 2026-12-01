@@ -18,6 +18,8 @@ import {
   Download,
   FileText,
   ShieldCheck,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import {
   copilotoAPI,
@@ -77,7 +79,11 @@ export default function CopilotoWidget() {
   const [input, setInput] = useState("");
   const [cargando, setCargando] = useState(false);
   const [escuchando, setEscuchando] = useState(false);
+  const [transcribiendo, setTranscribiendo] = useState(false);
+  const [vozActiva, setVozActiva] = useState(false);
   const [errorVoz, setErrorVoz] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
   const [transicionandoAgente, setTransicionandoAgente] = useState(false);
   const [agenteConvocatoriaAbierto, setAgenteConvocatoriaAbierto] =
     useState(false);
@@ -209,10 +215,13 @@ export default function CopilotoWidget() {
 
   useEffect(() => {
     return () => {
-      if (recognitionRef.current) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
         try {
-          recognitionRef.current.stop();
+          mediaRecorderRef.current.stop();
         } catch {}
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
       }
     };
   }, []);
@@ -325,6 +334,7 @@ export default function CopilotoWidget() {
           reporte: resp.reporteGenerado || null,
         };
         setMensajes((prev) => [...prev, botMsg]);
+        leerEnVozAlta(resp.mensaje);
 
         if (resp.accion === "NAVEGAR" && resp.rutaDestino) {
           const destino = resp.rutaDestino;
@@ -490,59 +500,80 @@ export default function CopilotoWidget() {
     ]);
   };
 
-  const toggleMicrofono = () => {
+  const leerEnVozAlta = useCallback((texto: string) => {
+    if (!vozActiva || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const limpio = texto.replace(/[*_`#]/g, "").slice(0, 420);
+      const utter = new SpeechSynthesisUtterance(limpio);
+      utter.lang = "es-ES";
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  }, [vozActiva]);
+
+  const toggleMicrofono = async () => {
     setErrorVoz(null);
 
-    if (escuchando && recognitionRef.current) {
+    if (escuchando && mediaRecorderRef.current) {
       try {
-        recognitionRef.current.stop();
+        mediaRecorderRef.current.stop();
       } catch {}
       setEscuchando(false);
       return;
     }
 
-    const SpeechRecognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      setErrorVoz("Tu navegador no soporta dictado por voz.");
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setErrorVoz("Tu navegador no permite grabación de audio.");
       return;
     }
 
     try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = "es-ES";
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      audioChunksRef.current = [];
 
-      recognition.onstart = () => setEscuchando(true);
-
-      recognition.onresult = (event: any) => {
-        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-        setEscuchando(false);
-        if (transcript) {
-          setInput(transcript);
-          enviarMensaje(transcript);
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
         }
       };
 
-      recognition.onerror = (event: any) => {
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
         setEscuchando(false);
-        if (event?.error === "not-allowed") {
-          setErrorVoz("Permiso de micrófono denegado.");
-        } else if (event?.error !== "aborted") {
-          setErrorVoz("No se pudo escuchar con claridad. Intenta de nuevo.");
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size < 500) {
+          setErrorVoz("Audio demasiado corto. Mantén presionado o habla un segundo más.");
+          return;
+        }
+        try {
+          setTranscribiendo(true);
+          const { texto } = await copilotoAPI.transcribirAudio(blob);
+          if (texto) {
+            setInput(texto);
+            await enviarMensaje(texto);
+          } else {
+            setErrorVoz("No se detectó voz clara. Intenta nuevamente.");
+          }
+        } catch (err: any) {
+          setErrorVoz(err?.message || "No se pudo transcribir el audio.");
+        } finally {
+          setTranscribiendo(false);
         }
       };
 
-      recognition.onend = () => setEscuchando(false);
-
-      recognitionRef.current = recognition;
-      recognition.start();
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setEscuchando(true);
     } catch {
       setEscuchando(false);
-      setErrorVoz("Error al iniciar el micrófono.");
+      setErrorVoz("Permiso de micrófono denegado o dispositivo no disponible.");
     }
   };
 
@@ -626,6 +657,24 @@ export default function CopilotoWidget() {
               </div>
             </div>
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !vozActiva;
+                  setVozActiva(next);
+                  if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                }}
+                title={vozActiva ? "Silenciar lectura en voz alta" : "Leer respuestas en voz alta"}
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  vozActiva
+                    ? "text-accent bg-accent/15"
+                    : "text-ink-faint hover:text-ink hover:bg-surface-hover"
+                }`}
+              >
+                {vozActiva ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              </button>
               <button
                 type="button"
                 onClick={reiniciarChat}
@@ -932,15 +981,19 @@ export default function CopilotoWidget() {
             <button
               type="button"
               onClick={toggleMicrofono}
-              disabled={cargando}
-              title={escuchando ? "Detener dictado" : "Hablar por micrófono"}
-              className={`p-2.5 rounded-xl transition-all shrink-0 ${
+              disabled={cargando || transcribiendo}
+              title={escuchando ? "Detener y transcribir" : "Hablar por micrófono (compatible con Brave/Chrome/Edge)"}
+              className={`p-2.5 rounded-xl transition-all shrink-0 cursor-pointer ${
                 escuchando
                   ? "bg-rose-500 text-white shadow-lg shadow-rose-500/30 animate-pulse"
+                  : transcribiendo
+                  ? "bg-accent/15 text-accent border border-accent/30"
                   : "bg-surface-alt text-ink-faint hover:text-accent hover:bg-accent/10 border border-line/70"
               }`}
             >
-              {escuchando ? (
+              {transcribiendo ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : escuchando ? (
                 <MicOff className="w-4 h-4" />
               ) : (
                 <Mic className="w-4 h-4" />
@@ -952,9 +1005,13 @@ export default function CopilotoWidget() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={
-                escuchando ? "Escuchando..." : "Escribe o usa el micrófono..."
+                escuchando
+                  ? "Grabando audio... vuelve a tocar para enviar"
+                  : transcribiendo
+                  ? "Transcribiendo audio con Whisper..."
+                  : "Escribe o usa el micrófono..."
               }
-              disabled={cargando}
+              disabled={cargando || transcribiendo}
               className="flex-1 bg-surface-alt/80 border border-line/80 focus:border-accent/60 rounded-xl px-3 py-2 text-xs text-ink placeholder:text-ink-faint focus:outline-none transition-colors"
             />
 

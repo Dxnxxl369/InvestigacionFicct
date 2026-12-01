@@ -5,11 +5,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.*;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.HashMap;
 import java.util.List;
@@ -26,6 +30,7 @@ public class LlmGatewayService {
     private static final Logger log = LoggerFactory.getLogger(LlmGatewayService.class);
     private static final String GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
     private static final String GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models";
+    private static final String GROQ_AUDIO_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final RestTemplate groqRestTemplate = new RestTemplate();
@@ -199,5 +204,45 @@ public class LlmGatewayService {
             log.warn("[LlmGateway] No se pudo listar modelos Groq: {}", e.getMessage());
         }
         return null;
+    }
+
+    public String transcribeAudio(MultipartFile audio) throws Exception {
+        if (!hasGroq()) {
+            throw new IllegalStateException("Se requiere GROQ_API_KEY para transcripción de voz multi-navegador.");
+        }
+        if (audio == null || audio.isEmpty()) {
+            throw new IllegalArgumentException("El audio está vacío.");
+        }
+
+        byte[] bytes = audio.getBytes();
+        String filename = (audio.getOriginalFilename() != null && !audio.getOriginalFilename().isBlank())
+                ? audio.getOriginalFilename()
+                : "grabacion.webm";
+
+        ByteArrayResource resource = new ByteArrayResource(bytes) {
+            @Override
+            public String getFilename() {
+                return filename;
+            }
+        };
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        headers.setBearerAuth(groqApiKey.trim());
+
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", resource);
+        body.add("model", "whisper-large-v3-turbo");
+        body.add("language", "es");
+        body.add("response_format", "json");
+
+        ResponseEntity<String> res = groqRestTemplate.exchange(
+                GROQ_AUDIO_URL,
+                HttpMethod.POST,
+                new HttpEntity<>(body, headers),
+                String.class
+        );
+        JsonNode root = objectMapper.readTree(res.getBody());
+        return root.path("text").asText("").trim();
     }
 }

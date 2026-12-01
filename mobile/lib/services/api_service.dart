@@ -1967,13 +1967,17 @@ class ApiService {
         final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
         return body['texto']?.toString().trim();
       }
-      String errMsg = 'Error ${res.statusCode}';
-      try {
-        final parsed = jsonDecode(utf8.decode(res.bodyBytes));
-        if (parsed is Map && parsed['error'] != null) {
-          errMsg = parsed['error'].toString();
-        }
-      } catch (_) {}
+      String errMsg = res.statusCode == 404
+          ? 'El servidor ($baseUrl) aún no tiene activo /api/copiloto/transcribir. Reinicia o actualiza el backend.'
+          : 'Error ${res.statusCode}';
+      if (res.statusCode != 404) {
+        try {
+          final parsed = jsonDecode(utf8.decode(res.bodyBytes));
+          if (parsed is Map && parsed['error'] != null) {
+            errMsg = parsed['error'].toString();
+          }
+        } catch (_) {}
+      }
       throw Exception(errMsg);
     } catch (e) {
       debugPrint('[ApiService] Error en transcribirAudioCopiloto: $e');
