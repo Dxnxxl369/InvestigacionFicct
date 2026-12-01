@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:record/record.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:flutter_pdfview/flutter_pdfview.dart';
 import '../../config/app_theme.dart';
 import '../../services/api_service.dart';
 import '../../widgets/liquid_glass.dart';
@@ -551,41 +552,74 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
     _scrollAlFinal();
   }
 
-  Future<void> _descargarYCompartirReporte(Map<String, dynamic> rep) async {
+  Future<String?> _resolverPdfBase64(Map<String, dynamic> rep) async {
     String b64 = (rep['pdfBase64'] ?? '').toString();
-    final nombre = (rep['nombreArchivo'] ?? 'reporte_ficct.pdf').toString();
+    if (b64.isNotEmpty) return b64;
 
-    if (b64.isEmpty) {
-      // Si el PDF venía de caché sin base64, volver a generarlo desde la consulta
-      final ruta = (rep['rutaReportes'] ?? '').toString();
-      final q = Uri.tryParse(ruta)?.queryParameters['q'] ??
-          (rep['titulo'] ?? '').toString();
-      if (q.isNotEmpty) {
-        try {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Generando PDF para descargar...')),
-            );
-          }
-          final resp = await ApiService.chatCopiloto(
-            mensaje: 'Generar reporte PDF de: $q',
-            historial: const [],
-            rutaActual: widget.rutaActual,
+    final ruta = (rep['rutaReportes'] ?? '').toString();
+    final q = Uri.tryParse(ruta)?.queryParameters['q'] ??
+        (rep['titulo'] ?? '').toString();
+    if (q.isNotEmpty) {
+      try {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Generando vista previa del PDF...')),
           );
-          final nuevoRep = resp['reporteGenerado'];
-          if (nuevoRep is Map) {
-            b64 = (nuevoRep['pdfBase64'] ?? '').toString();
-          }
-        } catch (_) {}
-      }
-      if (b64.isEmpty) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo obtener el PDF. Usa "Ver tabla" para exportarlo.')),
+        }
+        final resp = await ApiService.chatCopiloto(
+          mensaje: 'Generar reporte PDF de: $q',
+          historial: const [],
+          rutaActual: widget.rutaActual,
         );
-        return;
-      }
+        final nuevoRep = resp['reporteGenerado'];
+        if (nuevoRep is Map) {
+          b64 = (nuevoRep['pdfBase64'] ?? '').toString();
+          if (b64.isNotEmpty) rep['pdfBase64'] = b64;
+        }
+      } catch (_) {}
     }
+    if (b64.isEmpty && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo obtener el PDF. Usa "Ver tabla" para exportarlo.')),
+      );
+      return null;
+    }
+    return b64;
+  }
+
+  Future<void> _previsualizarPdf(Map<String, dynamic> rep) async {
+    final b64 = await _resolverPdfBase64(rep);
+    if (b64 == null || b64.isEmpty) return;
+
+    try {
+      final bytes = base64Decode(b64);
+      final tmp = await getTemporaryDirectory();
+      final nombre = (rep['nombreArchivo'] ?? 'reporte_ficct.pdf').toString();
+      final file = File('${tmp.path}/preview_$nombre');
+      await file.writeAsBytes(bytes);
+
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => _PdfPreviewPage(
+            filePath: file.path,
+            titulo: (rep['titulo'] ?? 'Vista previa PDF').toString(),
+            onDescargar: () => _descargarYCompartirReporte(rep),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo previsualizar el PDF: $e')),
+      );
+    }
+  }
+
+  Future<void> _descargarYCompartirReporte(Map<String, dynamic> rep) async {
+    final b64 = await _resolverPdfBase64(rep);
+    if (b64 == null || b64.isEmpty) return;
+    final nombre = (rep['nombreArchivo'] ?? 'reporte_ficct.pdf').toString();
 
     try {
       final bytes = base64Decode(b64);
@@ -1000,26 +1034,64 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                               Row(
                                 children: [
                                   Expanded(
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF10B981),
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 8),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                        ),
+                                    child: Container(
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF10B981),
+                                        borderRadius: BorderRadius.circular(10),
                                       ),
-                                      onPressed: () =>
-                                          _descargarYCompartirReporte(rep),
-                                      icon: const Icon(Icons.download_rounded,
-                                          size: 16),
-                                      label: const Text(
-                                        'Descargar PDF',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: InkWell(
+                                              onTap: () => _descargarYCompartirReporte(rep),
+                                              borderRadius: const BorderRadius.horizontal(
+                                                left: Radius.circular(10),
+                                              ),
+                                              child: const Center(
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(Icons.download_rounded,
+                                                        size: 16, color: Colors.white),
+                                                    SizedBox(width: 6),
+                                                    Text(
+                                                      'Descargar PDF',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        fontWeight: FontWeight.w700,
+                                                        color: Colors.white,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          Container(
+                                            width: 1,
+                                            height: 20,
+                                            color: Colors.white.withValues(alpha: 0.28),
+                                          ),
+                                          Tooltip(
+                                            message: 'Previsualizar PDF',
+                                            child: InkWell(
+                                              onTap: () => _previsualizarPdf(rep),
+                                              borderRadius: const BorderRadius.horizontal(
+                                                right: Radius.circular(10),
+                                              ),
+                                              child: const Padding(
+                                                padding: EdgeInsets.symmetric(
+                                                    horizontal: 11, vertical: 8),
+                                                child: Icon(
+                                                  Icons.visibility_rounded,
+                                                  size: 17,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
@@ -1439,6 +1511,80 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PdfPreviewPage extends StatefulWidget {
+  final String filePath;
+  final String titulo;
+  final Future<void> Function() onDescargar;
+
+  const _PdfPreviewPage({
+    required this.filePath,
+    required this.titulo,
+    required this.onDescargar,
+  });
+
+  @override
+  State<_PdfPreviewPage> createState() => _PdfPreviewPageState();
+}
+
+class _PdfPreviewPageState extends State<_PdfPreviewPage> {
+  int _totalPages = 0;
+  int _currentPage = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.titulo,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+            if (_totalPages > 0)
+              Text(
+                'Página ${_currentPage + 1} de $_totalPages',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isDark ? Colors.white70 : Colors.black54,
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Descargar PDF',
+            onPressed: () => widget.onDescargar(),
+            icon: const Icon(Icons.download_rounded, color: Color(0xFF10B981)),
+          ),
+        ],
+      ),
+      body: PDFView(
+        filePath: widget.filePath,
+        enableSwipe: true,
+        swipeHorizontal: false,
+        autoSpacing: true,
+        pageFling: true,
+        nightMode: isDark,
+        onRender: (pages) {
+          if (mounted) setState(() => _totalPages = pages ?? 0);
+        },
+        onPageChanged: (page, total) {
+          if (mounted) {
+            setState(() {
+              _currentPage = page ?? 0;
+              if (total != null) _totalPages = total;
+            });
+          }
+        },
       ),
     );
   }
