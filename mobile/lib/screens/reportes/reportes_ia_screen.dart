@@ -7,8 +7,9 @@ import '../../services/api_service.dart';
 
 class ReportesIAScreen extends StatefulWidget {
   final VoidCallback? onBack;
+  final String? initialPrompt;
 
-  const ReportesIAScreen({super.key, this.onBack});
+  const ReportesIAScreen({super.key, this.onBack, this.initialPrompt});
 
   @override
   State<ReportesIAScreen> createState() => _ReportesIAScreenState();
@@ -42,6 +43,13 @@ class _ReportesIAScreenState extends State<ReportesIAScreen> with SingleTickerPr
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    final pre = widget.initialPrompt?.trim() ?? '';
+    if (pre.isNotEmpty) {
+      _promptController.text = pre;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ejecutarConsulta(pre);
+      });
+    }
   }
 
   @override

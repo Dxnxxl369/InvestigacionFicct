@@ -206,9 +206,15 @@ class _MainScaffoldState extends State<MainScaffold> {
     }
 
     if (clean.startsWith('/dashboard/reportes')) {
+      final parsedUri = Uri.tryParse(clean);
+      final prePrompt = parsedUri?.queryParameters['q'] ??
+          parsedUri?.queryParameters['prompt'];
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (ctx) => ReportesIAScreen(onBack: () => Navigator.of(ctx).pop()),
+          builder: (ctx) => ReportesIAScreen(
+            initialPrompt: prePrompt,
+            onBack: () => Navigator.of(ctx).pop(),
+          ),
         ),
       );
       return;

@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:record/record.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import '../../config/app_theme.dart';
 import '../../services/api_service.dart';
@@ -37,12 +38,14 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   final TextEditingController _inputCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   final AudioRecorder _recorder = AudioRecorder();
+  final stt.SpeechToText _speech = stt.SpeechToText();
   final FlutterTts _tts = FlutterTts();
 
   late final AnimationController _micPulseCtrl;
   List<Map<String, dynamic>> _mensajes = [];
   bool _cargando = false;
   bool _escuchando = false;
+  bool _usandoNativo = false;
   bool _transcribiendo = false;
   bool _ttsActivo = false;
 
@@ -109,6 +112,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
 
   @override
   void dispose() {
+    _speech.stop();
     _recorder.dispose();
     _tts.stop();
     _micPulseCtrl.dispose();
@@ -133,6 +137,20 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
     if (_escuchando) {
       _micPulseCtrl.stop();
       _micPulseCtrl.reset();
+      if (_usandoNativo) {
+        await _speech.stop();
+        final textoActual = _inputCtrl.text.trim();
+        if (!mounted) return;
+        setState(() {
+          _escuchando = false;
+          _usandoNativo = false;
+        });
+        if (textoActual.isNotEmpty) {
+          await _enviarMensaje(textoActual);
+        }
+        return;
+      }
+
       setState(() {
         _escuchando = false;
         _transcribiendo = true;
@@ -169,6 +187,73 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       return;
     }
 
+    // 1. Intentar reconocimiento nativo en vivo (muestra palabras en tiempo real)
+    try {
+      final disponible = await _speech.initialize(
+        onStatus: (status) {
+          if ((status == 'done' || status == 'notListening') && mounted && _escuchando && _usandoNativo) {
+            _micPulseCtrl.stop();
+            _micPulseCtrl.reset();
+            final textoFinal = _inputCtrl.text.trim();
+            setState(() {
+              _escuchando = false;
+              _usandoNativo = false;
+            });
+            if (textoFinal.isNotEmpty) {
+              _enviarMensaje(textoFinal);
+            }
+          }
+        },
+        onError: (_) {
+          if (mounted && _escuchando && _usandoNativo) {
+            _micPulseCtrl.stop();
+            _micPulseCtrl.reset();
+            setState(() {
+              _escuchando = false;
+              _usandoNativo = false;
+            });
+          }
+        },
+      );
+
+      if (disponible) {
+        if (!mounted) return;
+        setState(() {
+          _escuchando = true;
+          _usandoNativo = true;
+        });
+        _micPulseCtrl.repeat(reverse: true);
+        await _speech.listen(
+          listenOptions: stt.SpeechListenOptions(
+            localeId: 'es_ES',
+            partialResults: true,
+            listenMode: stt.ListenMode.dictation,
+          ),
+          onResult: (res) {
+            if (!mounted) return;
+            final texto = res.recognizedWords;
+            _inputCtrl.value = TextEditingValue(
+              text: texto,
+              selection: TextSelection.collapsed(offset: texto.length),
+            );
+            if (res.finalResult) {
+              _micPulseCtrl.stop();
+              _micPulseCtrl.reset();
+              setState(() {
+                _escuchando = false;
+                _usandoNativo = false;
+              });
+              if (texto.trim().isNotEmpty) {
+                _enviarMensaje(texto.trim());
+              }
+            }
+          },
+        );
+        return;
+      }
+    } catch (_) {}
+
+    // 2. Respaldo por grabación de audio si el dispositivo no tiene motor nativo
     try {
       final tienePermiso = await _recorder.hasPermission();
       if (!tienePermiso) {
@@ -185,13 +270,19 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
         path: path,
       );
       if (!mounted) return;
-      setState(() => _escuchando = true);
+      setState(() {
+        _escuchando = true;
+        _usandoNativo = false;
+      });
       _micPulseCtrl.repeat(reverse: true);
     } catch (e) {
       _micPulseCtrl.stop();
       _micPulseCtrl.reset();
       if (mounted) {
-        setState(() => _escuchando = false);
+        setState(() {
+          _escuchando = false;
+          _usandoNativo = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('No se pudo iniciar la grabación: $e')),
         );
@@ -461,19 +552,57 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   }
 
   Future<void> _descargarYCompartirReporte(Map<String, dynamic> rep) async {
-    final b64 = (rep['pdfBase64'] ?? '').toString();
+    String b64 = (rep['pdfBase64'] ?? '').toString();
+    final nombre = (rep['nombreArchivo'] ?? 'reporte_ficct.pdf').toString();
+
     if (b64.isEmpty) {
-      final ruta = (rep['rutaReportes'] ?? '/dashboard/reportes').toString();
-      Navigator.of(context).pop();
-      await widget.onNavigateRoute(ruta);
-      return;
+      // Si el PDF venía de caché sin base64, volver a generarlo desde la consulta
+      final ruta = (rep['rutaReportes'] ?? '').toString();
+      final q = Uri.tryParse(ruta)?.queryParameters['q'] ??
+          (rep['titulo'] ?? '').toString();
+      if (q.isNotEmpty) {
+        try {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Generando PDF para descargar...')),
+            );
+          }
+          final resp = await ApiService.chatCopiloto(
+            mensaje: 'Generar reporte PDF de: $q',
+            historial: const [],
+            rutaActual: widget.rutaActual,
+          );
+          final nuevoRep = resp['reporteGenerado'];
+          if (nuevoRep is Map) {
+            b64 = (nuevoRep['pdfBase64'] ?? '').toString();
+          }
+        } catch (_) {}
+      }
+      if (b64.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo obtener el PDF. Usa "Ver tabla" para exportarlo.')),
+        );
+        return;
+      }
     }
+
     try {
       final bytes = base64Decode(b64);
-      final dir = await getTemporaryDirectory();
-      final nombre = (rep['nombreArchivo'] ?? 'reporte_ficct.pdf').toString();
-      final file = File('${dir.path}/$nombre');
+      Directory? targetDir;
+      if (Platform.isAndroid) {
+        final dl = Directory('/storage/emulated/0/Download');
+        if (await dl.exists()) targetDir = dl;
+      }
+      targetDir ??= await getApplicationDocumentsDirectory();
+      final file = File('${targetDir.path}/$nombre');
       await file.writeAsBytes(bytes);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('PDF guardado: $nombre')),
+        );
+      }
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path)],
@@ -481,10 +610,24 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
         ),
       );
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo abrir el archivo: $e')),
-      );
+      // Fallback a directorio temporal si Download no permite escritura directa
+      try {
+        final bytes = base64Decode(b64);
+        final tmp = await getTemporaryDirectory();
+        final file = File('${tmp.path}/$nombre');
+        await file.writeAsBytes(bytes);
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(file.path)],
+            text: (rep['titulo'] ?? 'Reporte FICCT').toString(),
+          ),
+        );
+      } catch (e2) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo descargar el PDF: $e2')),
+        );
+      }
     }
   }
 
@@ -872,13 +1015,9 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                                           _descargarYCompartirReporte(rep),
                                       icon: const Icon(Icons.download_rounded,
                                           size: 16),
-                                      label: Text(
-                                        (rep['pdfBase64'] ?? '')
-                                                .toString()
-                                                .isNotEmpty
-                                            ? 'Descargar'
-                                            : 'Abrir Reportes',
-                                        style: const TextStyle(
+                                      label: const Text(
+                                        'Descargar PDF',
+                                        style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700),
                                       ),
@@ -894,11 +1033,15 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                                       ),
                                     ),
                                     onPressed: () async {
+                                      String ruta = (rep['rutaReportes'] ?? '/dashboard/reportes').toString();
+                                      if (!ruta.contains('q=') && !ruta.contains('prompt=')) {
+                                        final q = (rep['titulo'] ?? '').toString().trim();
+                                        if (q.isNotEmpty) {
+                                          ruta = '/dashboard/reportes?q=${Uri.encodeQueryComponent(q)}';
+                                        }
+                                      }
                                       Navigator.of(context).pop();
-                                      await widget.onNavigateRoute(
-                                          (rep['rutaReportes'] ??
-                                                  '/dashboard/reportes')
-                                              .toString());
+                                      await widget.onNavigateRoute(ruta);
                                     },
                                     child: const Text('Ver tabla',
                                         style: TextStyle(fontSize: 12)),
@@ -959,8 +1102,10 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                     Expanded(
                       child: Text(
                         _escuchando
-                            ? 'Grabando audio... toca el micrófono para enviar a Whisper'
-                            : 'Transcribiendo voz con Groq Whisper...',
+                            ? (_usandoNativo
+                                ? 'Escuchando en vivo... habla ahora'
+                                : 'Grabando audio... toca el micrófono para enviar')
+                            : 'Procesando voz...',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,

@@ -1008,7 +1008,7 @@ export default function CopilotoWidget() {
                 escuchando
                   ? "Grabando audio... vuelve a tocar para enviar"
                   : transcribiendo
-                  ? "Transcribiendo audio con Whisper..."
+                  ? "Procesando audio..."
                   : "Escribe o usa el micrófono..."
               }
               disabled={cargando || transcribiendo}

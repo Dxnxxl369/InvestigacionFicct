@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import '../../config/app_theme.dart';
 import '../../services/api_service.dart';
@@ -26,6 +27,7 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
   final TextEditingController _mensajeCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   final AudioRecorder _recorder = AudioRecorder();
+  final stt.SpeechToText _speech = stt.SpeechToText();
   final FlutterTts _tts = FlutterTts();
   late final AnimationController _micPulseCtrl;
 
@@ -51,6 +53,7 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
   bool _enviando = false;
   bool _mostrarResumen = true;
   bool _escuchando = false;
+  bool _usandoNativo = false;
   bool _transcribiendo = false;
   bool _ttsActivo = false;
 
@@ -91,6 +94,7 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
 
   @override
   void dispose() {
+    _speech.stop();
     _recorder.dispose();
     _tts.stop();
     _micPulseCtrl.dispose();
@@ -114,6 +118,20 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
     if (_escuchando) {
       _micPulseCtrl.stop();
       _micPulseCtrl.reset();
+      if (_usandoNativo) {
+        await _speech.stop();
+        final textoActual = _mensajeCtrl.text.trim();
+        if (!mounted) return;
+        setState(() {
+          _escuchando = false;
+          _usandoNativo = false;
+        });
+        if (textoActual.isNotEmpty) {
+          await _enviarMensaje(textoActual);
+        }
+        return;
+      }
+
       setState(() {
         _escuchando = false;
         _transcribiendo = true;
@@ -150,6 +168,72 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
       return;
     }
 
+    // 1. Reconocimiento nativo en vivo (muestra palabras mientras hablas)
+    try {
+      final disponible = await _speech.initialize(
+        onStatus: (status) {
+          if ((status == 'done' || status == 'notListening') && mounted && _escuchando && _usandoNativo) {
+            _micPulseCtrl.stop();
+            _micPulseCtrl.reset();
+            final textoFinal = _mensajeCtrl.text.trim();
+            setState(() {
+              _escuchando = false;
+              _usandoNativo = false;
+            });
+            if (textoFinal.isNotEmpty) {
+              _enviarMensaje(textoFinal);
+            }
+          }
+        },
+        onError: (_) {
+          if (mounted && _escuchando && _usandoNativo) {
+            _micPulseCtrl.stop();
+            _micPulseCtrl.reset();
+            setState(() {
+              _escuchando = false;
+              _usandoNativo = false;
+            });
+          }
+        },
+      );
+      if (disponible) {
+        if (!mounted) return;
+        setState(() {
+          _escuchando = true;
+          _usandoNativo = true;
+        });
+        _micPulseCtrl.repeat(reverse: true);
+        await _speech.listen(
+          listenOptions: stt.SpeechListenOptions(
+            localeId: 'es_ES',
+            partialResults: true,
+            listenMode: stt.ListenMode.dictation,
+          ),
+          onResult: (res) {
+            if (!mounted) return;
+            final texto = res.recognizedWords;
+            _mensajeCtrl.value = TextEditingValue(
+              text: texto,
+              selection: TextSelection.collapsed(offset: texto.length),
+            );
+            if (res.finalResult) {
+              _micPulseCtrl.stop();
+              _micPulseCtrl.reset();
+              setState(() {
+                _escuchando = false;
+                _usandoNativo = false;
+              });
+              if (texto.trim().isNotEmpty) {
+                _enviarMensaje(texto.trim());
+              }
+            }
+          },
+        );
+        return;
+      }
+    } catch (_) {}
+
+    // 2. Respaldo por grabación de audio
     try {
       final tienePermiso = await _recorder.hasPermission();
       if (!tienePermiso) {
@@ -169,13 +253,19 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
         path: path,
       );
       if (!mounted) return;
-      setState(() => _escuchando = true);
+      setState(() {
+        _escuchando = true;
+        _usandoNativo = false;
+      });
       _micPulseCtrl.repeat(reverse: true);
     } catch (e) {
       _micPulseCtrl.stop();
       _micPulseCtrl.reset();
       if (mounted) {
-        setState(() => _escuchando = false);
+        setState(() {
+          _escuchando = false;
+          _usandoNativo = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('No se pudo iniciar la grabación: $e')),
         );
@@ -829,9 +919,11 @@ class _AgenteConvocatoriaScreenState extends State<AgenteConvocatoriaScreen>
                     onSubmitted: (_) => _enviarMensaje(),
                     decoration: InputDecoration(
                       hintText: _escuchando
-                          ? 'Grabando audio... toca el micrófono para enviar'
+                          ? (_usandoNativo
+                              ? 'Escuchando en vivo... habla ahora'
+                              : 'Grabando audio... toca el micrófono para enviar')
                           : (_transcribiendo
-                              ? 'Transcribiendo con Groq Whisper...'
+                              ? 'Procesando voz...'
                               : 'Describe o dicta detalles de la convocatoria...'),
                       hintStyle: const TextStyle(fontSize: 12),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
