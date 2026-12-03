@@ -48,6 +48,8 @@ export default function HomePage() {
 
   // Convocatorias & Búsqueda en Vivo
   const [convocatorias, setConvocatorias] = useState<Convocatoria[]>([]);
+  const [featuredConvocatoria, setFeaturedConvocatoria] = useState<Convocatoria | null>(null);
+  const [featuredLoading, setFeaturedLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [selectedTipo, setSelectedTipo] = useState<string>("TODAS");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -128,6 +130,22 @@ export default function HomePage() {
     loadConvocatorias(selectedTipo, searchQuery);
   }, [selectedTipo]);
 
+  useEffect(() => {
+    let active = true;
+    publicConvocatoriasAPI.getAll()
+      .then((data) => {
+        if (!active) return;
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        const current = data.filter((c) => !c.fechaCierre || c.fechaCierre.slice(0, 10) >= today);
+        current.sort((a, b) => (a.fechaCierre || "9999-12-31").localeCompare(b.fechaCierre || "9999-12-31"));
+        setFeaturedConvocatoria(current[0] || null);
+      })
+      .catch((err) => console.error("Error al cargar la convocatoria destacada:", err))
+      .finally(() => { if (active) setFeaturedLoading(false); });
+    return () => { active = false; };
+  }, []);
+
   const fetchMisAreas = useCallback(async () => {
     if (!user) return;
     try {
@@ -189,6 +207,14 @@ export default function HomePage() {
     return `Cierra ${parseInt(d, 10)} ${meses[mesIndex] || ""}`;
   };
 
+  const featuredDate = featuredConvocatoria?.fechaCierre?.slice(0, 10).split("-");
+  const featuredMonth = featuredDate
+    ? new Intl.DateTimeFormat("es-BO", { month: "long" }).format(new Date(Number(featuredDate[0]), Number(featuredDate[1]) - 1, 1))
+    : null;
+  const featuredHref = featuredConvocatoria
+    ? user ? `/dashboard/convocatorias/${featuredConvocatoria.id}` : `/login?redirect=/dashboard/convocatorias/${featuredConvocatoria.id}`
+    : "#actividades";
+
   const tipos = [
     { label: "Todas", value: "TODAS" },
     { label: "Feria de Ciencias", value: "FERIA" },
@@ -203,8 +229,8 @@ export default function HomePage() {
       a: "Pueden participar todos los estudiantes regulares de las carreras de Ingeniería en Sistemas, Ingeniería Informática e Ingeniería en Redes y Telecomunicaciones de la FICCT - UAGRM, junto a docentes investigadores y tutores de proyectos.",
     },
     {
-      q: "¿Qué secciones obligatorias comprende el 1er Avance del Documento de Investigación?",
-      a: "De acuerdo a la normativa oficial, el 1er avance debe incluir: 1) Título del proyecto, 2) Contexto y Antecedentes del problema, 3) Descripción y Planteamiento del problema, 4) Objetivos (General y Específicos), y 5) Bibliografía formal estructurada.",
+      q: "¿Dónde consulto los requisitos de una convocatoria?",
+      a: "Cada convocatoria publicada muestra sus requisitos y, si corresponde, un archivo informativo con las bases. Consulta la tarjeta de la actividad antes de postularte.",
     },
     {
       q: "¿Puedo postularme a una convocatoria si aún no tengo equipo conformado?",
@@ -253,7 +279,7 @@ export default function HomePage() {
           <nav className="hidden lg:flex items-center gap-7 text-xs font-semibold text-ink-soft">
             <a href="#feria-activa" className="hover:text-accent transition-colors flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-accent" />
-              <span>1er Avance</span>
+              <span>{featuredConvocatoria?.titulo || "Destacada"}</span>
             </a>
             <a href="#pilares" className="hover:text-accent transition-colors">
               Pilares
@@ -324,7 +350,7 @@ export default function HomePage() {
               onClick={() => setMobileMenuOpen(false)}
               className="block text-sm font-semibold text-ink hover:text-accent py-1"
             >
-              ✨ 1er Avance de Investigación
+              ✨ {featuredConvocatoria?.titulo || "Convocatoria destacada"}
             </a>
             <a
               href="#pilares"
@@ -389,7 +415,7 @@ export default function HomePage() {
             {/* Badge superior de identidad oficial */}
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-accent/30 bg-accent-soft/80 backdrop-blur-md text-accent-dark text-xs font-semibold shadow-xs">
               <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
-              <span className="font-mono text-[11px] tracking-wide uppercase">FICCT · FERIA DE INVESTIGACIÓN 2-2026</span>
+              <span className="font-mono text-[11px] tracking-wide uppercase">FICCT · {featuredConvocatoria?.titulo || "Convocatorias"}</span>
             </div>
 
             {/* Titular Principal inspirado en el poster institucional */}
@@ -426,11 +452,11 @@ export default function HomePage() {
               </a>
 
               <a
-                href="#feria-activa"
+                href={featuredConvocatoria?.archivoInformacionUrl ? getMediaUrl(featuredConvocatoria.archivoInformacionUrl) : "#feria-activa"}
                 className="w-full sm:w-auto px-6 py-3.5 rounded-xl font-semibold text-xs sm:text-sm border border-line bg-paper-raised/70 hover:bg-paper-sunken text-ink transition-all backdrop-blur-md shadow-xs flex items-center justify-center gap-2"
               >
                 <BookOpen className="w-4 h-4 text-accent" />
-                <span>Bases del 1er Avance</span>
+                <span>{featuredConvocatoria?.archivoInformacionUrl ? "Bases de la convocatoria" : "Ver convocatoria destacada"}</span>
               </a>
             </div>
 
@@ -453,8 +479,8 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Columna Derecha: Tarjeta Liquid Glass con el Showcase de "1er Avance" (directo de image.png) */}
-          <div className="lg:col-span-5 reveal-scale">
+          {/* Convocatoria destacada obtenida de la API pública */}
+          <div id="feria-activa" className="lg:col-span-5 reveal-scale">
             <div className="relative rounded-3xl p-6 sm:p-7 backdrop-blur-2xl bg-white/75 dark:bg-[#081220]/75 border border-white/60 dark:border-white/10 shadow-[0_20px_50px_rgba(11,37,69,0.08)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.5)] transition-all overflow-hidden group">
               {/* Reflejo de luz superior estilo cristal líquido */}
               <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/80 dark:via-accent/60 to-transparent" />
@@ -464,87 +490,77 @@ export default function HomePage() {
               <div className="flex items-start justify-between gap-3 mb-5">
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-widest font-black text-accent-dark bg-accent/15 px-2.5 py-1 rounded-md inline-block">
-                    CONVOCATORIA OFICIAL
+                    {featuredConvocatoria ? `${featuredConvocatoria.tipo} PUBLICADA` : "CONVOCATORIA DESTACADA"}
                   </span>
                   <h3 className="text-xl sm:text-2xl font-black text-ink mt-2 tracking-tight leading-tight">
-                    1<sup className="text-xs">er</sup> AVANCE
+                    {featuredLoading ? "Cargando convocatoria..." : featuredConvocatoria?.titulo || "No hay convocatorias vigentes"}
                   </h3>
                   <p className="text-xs text-ink-soft font-medium">
-                    Documento de Investigación · Semilleros FICCT
+                    {featuredConvocatoria?.descripcion || (featuredLoading ? "Consultando la información publicada" : "Consulta las próximas actividades en esta sección.")}
                   </p>
                 </div>
 
                 {/* Botón para ver el poster institucional completo */}
-                <button
-                  onClick={() => setShowPosterModal(true)}
-                  className="p-2.5 rounded-xl border border-line bg-paper-sunken/60 hover:bg-accent hover:text-white text-ink-soft transition-all shadow-xs group/btn"
-                  title="Ver afiche oficial completo"
-                >
-                  <Maximize2 className="w-4 h-4 group-hover/btn:scale-110 transition-transform" />
-                </button>
+                {featuredConvocatoria?.imagenPortada && (
+                  <button
+                    onClick={() => setShowPosterModal(true)}
+                    className="p-2.5 rounded-xl border border-line bg-paper-sunken/60 hover:bg-accent hover:text-white text-ink-soft transition-all shadow-xs group/btn"
+                    title="Ver afiche de la convocatoria"
+                  >
+                    <Maximize2 className="w-4 h-4 group-hover/btn:scale-110 transition-transform" />
+                  </button>
+                )}
               </div>
 
-              {/* Estructura obligatoria del documento (literal de image.png) */}
+              {/* Requisitos registrados para la convocatoria publicada */}
               <div className="rounded-2xl p-4 bg-paper-sunken/60 dark:bg-[#0D1C33]/60 border border-line/60 mb-5 space-y-2.5">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-ink flex items-center justify-between">
-                  <span>Estructura Requerida:</span>
-                  <span className="text-[10px] text-accent-dark font-mono font-bold">5 Puntos</span>
+                  <span>Requisitos:</span>
+                  <span className="text-[10px] text-accent-dark font-mono font-bold">{featuredConvocatoria?.requisitos?.length || 0}</span>
                 </div>
                 <ul className="space-y-1.5 text-xs text-ink-soft">
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-accent flex-shrink-0" />
-                    <span className="font-medium text-ink">Título &amp; Línea de Investigación</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-accent flex-shrink-0" />
-                    <span>Contexto / Antecedentes del problema</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-accent flex-shrink-0" />
-                    <span>Descripción / Planteamiento del problema</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-accent flex-shrink-0" />
-                    <span>Objetivos (General y Específicos)</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-accent flex-shrink-0" />
-                    <span>Bibliografía formal indexada</span>
-                  </li>
+                  {featuredConvocatoria?.requisitos?.length ? featuredConvocatoria.requisitos.map((r, index) => (
+                    <li key={r.id ?? index} className="flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-accent flex-shrink-0 mt-0.5" />
+                      <span>{r.descripcion}</span>
+                    </li>
+                  )) : (
+                    <li>{featuredLoading ? "Cargando requisitos..." : "No se registraron requisitos para esta convocatoria."}</li>
+                  )}
                 </ul>
               </div>
 
-              {/* Banner de fecha límite y lema oficial */}
+              {/* Fecha de cierre y modalidad registradas */}
               <div className="grid grid-cols-2 gap-3 mb-5">
                 <div className="p-3.5 rounded-xl bg-gradient-to-br from-[#0B2545] to-[#143A66] dark:from-[#0D1C33] dark:to-[#183459] text-white flex flex-col justify-between border border-white/10 shadow-xs">
                   <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-emerald-300">
                     <Calendar className="w-3.5 h-3.5" />
-                    <span>Plazo de Entrega</span>
+                    <span>Fecha de cierre</span>
                   </div>
                   <div className="mt-1">
-                    <div className="text-[11px] font-medium text-white/80">HASTA EL</div>
-                    <div className="text-2xl font-black text-white font-mono leading-none my-0.5">6</div>
-                    <div className="text-[10px] uppercase font-bold text-emerald-400">OCTUBRE 2026</div>
+                    <div className="text-[11px] font-medium text-white/80">{featuredDate ? "HASTA EL" : "PLAZO"}</div>
+                    <div className="text-2xl font-black text-white font-mono leading-none my-0.5">{featuredDate ? Number(featuredDate[2]) : "—"}</div>
+                    <div className="text-[10px] uppercase font-bold text-emerald-400">{featuredDate ? `${featuredMonth} ${featuredDate[0]}` : "Sin fecha límite"}</div>
                   </div>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-accent-soft/70 border border-accent/30 flex flex-col justify-between">
-                  <div className="text-[10px] font-mono uppercase text-accent-dark font-bold">Lema Oficial</div>
+                  <div className="text-[10px] font-mono uppercase text-accent-dark font-bold">Modalidad</div>
                   <p className="text-xs font-bold text-ink leading-snug">
-                    "Investigación hoy, soluciones mañana"
+                    {featuredConvocatoria?.modalidadInscripcion === "GRUPAL" ? "Inscripción grupal" : featuredConvocatoria?.modalidadInscripcion === "INDIVIDUAL" ? "Inscripción individual" : "Según la convocatoria"}
                   </p>
                   <div className="text-[11px] text-accent-dark font-extrabold italic tracking-tight">
-                    ¡Sigamos avanzando! ✍️
+                    {featuredConvocatoria?.tamanoEquipo || (featuredConvocatoria?.maxIntegrantesFeria ? `Hasta ${featuredConvocatoria.maxIntegrantesFeria} integrantes` : "Consulta los detalles")}
                   </div>
                 </div>
               </div>
 
               {/* Botón de acción al aula */}
               <Link
-                href="/login"
+                href={featuredHref}
                 className="w-full py-2.5 rounded-xl bg-accent text-white font-bold text-xs flex items-center justify-center gap-2 hover:bg-accent-dark transition-all shadow-xs"
               >
-                <span>Acceder para Enviar Avance</span>
+                <span>{featuredConvocatoria ? (user ? "Ver convocatoria" : "Acceder a la convocatoria") : "Explorar convocatorias"}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -1017,12 +1033,12 @@ export default function HomePage() {
       </footer>
 
       {/* ================= MODAL DEL POSTER OFICIAL EN ALTA RESOLUCIÓN ================= */}
-      {showPosterModal && (
+      {showPosterModal && featuredConvocatoria?.imagenPortada && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
           <div className="relative max-w-md w-full bg-paper rounded-3xl overflow-hidden shadow-2xl border border-line">
             <div className="p-4 border-b border-line flex items-center justify-between bg-paper-raised">
               <span className="text-xs font-bold text-ink flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-accent" /> Afiche Oficial · Feria FICCT 2-2026
+                <Sparkles className="w-4 h-4 text-accent" /> Afiche · {featuredConvocatoria.titulo}
               </span>
               <button
                 onClick={() => setShowPosterModal(false)}
@@ -1033,8 +1049,8 @@ export default function HomePage() {
             </div>
             <div className="p-3 bg-black flex items-center justify-center">
               <img
-                src="/poster-ficct.png"
-                alt="Afiche Feria Facultativa de Proyectos de Investigación FICCT 2-2026"
+                src={getMediaUrl(featuredConvocatoria.imagenPortada)}
+                alt={`Afiche de ${featuredConvocatoria.titulo}`}
                 className="max-h-[75vh] w-auto rounded-xl object-contain shadow-lg"
               />
             </div>

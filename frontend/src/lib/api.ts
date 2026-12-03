@@ -1506,11 +1506,19 @@ export const uploadsAPI = {
  */
 export function getMediaUrl(url?: string): string {
   if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
-    return url;
-  }
   const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api";
   const origin = apiBase.replace(/\/api$/, "");
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
+    if (url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:")) {
+      try {
+        const parsed = new URL(url);
+        if (parsed.pathname.startsWith("/api/uploads/")) return `${origin}${parsed.pathname}${parsed.search}`;
+      } catch {
+        // Conservar la URL original si no se puede analizar.
+      }
+    }
+    return url;
+  }
   return `${origin}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 

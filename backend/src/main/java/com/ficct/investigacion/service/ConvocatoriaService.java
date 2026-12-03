@@ -697,6 +697,9 @@ public class ConvocatoriaService {
     public ConvocatoriaParticipanteDTO inscribirEstudiante(Long convocatoriaId, InscribirseAreaRequest request, String estudianteEmail) {
         User estudiante = userRepository.findByEmail(estudianteEmail)
                 .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
+        if (estudiante.getRol() != Rol.ESTUDIANTE) {
+            throw new AccessDeniedException("Solo los estudiantes pueden solicitar una inscripción.");
+        }
         Convocatoria conv = convocatoriaRepository.findById(convocatoriaId)
                 .orElseThrow(() -> new IllegalArgumentException("Área o Convocatoria no encontrada con ID: " + convocatoriaId));
 
@@ -772,16 +775,16 @@ public class ConvocatoriaService {
             maximo = extraerMaximoLegado(request.getTamanoEquipo());
         }
         if (maximo == null) maximo = 5;
-        if (maximo < 2 || maximo > 50) {
-            throw new IllegalArgumentException("El máximo de integrantes por equipo debe estar entre 2 y 50.");
+        if (maximo < 1 || maximo > 50) {
+            throw new IllegalArgumentException("El máximo de integrantes por equipo debe estar entre 1 y 50.");
         }
         if (request.getTamanoEquipo() != null) {
             java.util.regex.Matcher rango = java.util.regex.Pattern.compile("^\\s*(?:De\\s+)?(\\d+)\\s+a\\s+\\d+", java.util.regex.Pattern.CASE_INSENSITIVE)
                     .matcher(request.getTamanoEquipo());
             if (rango.find()) {
                 int minimo = Integer.parseInt(rango.group(1));
-                if (minimo < 2 || minimo > maximo) {
-                    throw new IllegalArgumentException("El mínimo de integrantes debe estar entre 2 y el máximo configurado.");
+                if (minimo < 1 || minimo > maximo) {
+                    throw new IllegalArgumentException("El mínimo de integrantes debe estar entre 1 y el máximo configurado.");
                 }
             }
         }
@@ -816,11 +819,11 @@ public class ConvocatoriaService {
         List<FeriaProyectoRequest.FeriaIntegranteRequest> enviados = proyecto.integrantes();
         int maximo = conv.getMaxIntegrantesFeria() != null ? conv.getMaxIntegrantesFeria() :
                 Optional.ofNullable(extraerMaximoLegado(conv.getTamanoEquipo())).orElse(5);
-        int minimo = 2;
+        int minimo = 1;
         if (conv.getTamanoEquipo() != null) {
             java.util.regex.Matcher rango = java.util.regex.Pattern.compile("^\\s*(?:De\\s+)?(\\d+)\\s+a\\s+\\d+", java.util.regex.Pattern.CASE_INSENSITIVE)
                     .matcher(conv.getTamanoEquipo());
-            if (rango.find()) minimo = Math.max(2, Integer.parseInt(rango.group(1)));
+            if (rango.find()) minimo = Math.max(1, Integer.parseInt(rango.group(1)));
         }
         if (enviados == null || enviados.size() < minimo || enviados.size() > maximo) {
             throw new IllegalArgumentException("Se requieren entre " + minimo + " y " + maximo + " integrantes por equipo.");

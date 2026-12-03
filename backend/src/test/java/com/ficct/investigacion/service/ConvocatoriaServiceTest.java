@@ -8,6 +8,7 @@ import com.ficct.investigacion.repository.ConvocatoriaParticipanteRepository;
 import com.ficct.investigacion.repository.UserRepository;
 import com.ficct.investigacion.repository.ModuloRepository;
 import com.ficct.investigacion.repository.TareaRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,44 @@ class ConvocatoriaServiceTest {
                 docUser
         );
         sampleConv.setId(100L);
+    }
+
+    @Test
+    @DisplayName("CU13: un usuario que no es estudiante no puede inscribirse")
+    void rechazaInscripcionDeUsuarioDeOtroRol() {
+        when(userRepository.findByEmail(docUser.getEmail())).thenReturn(Optional.of(docUser));
+
+        assertThrows(AccessDeniedException.class,
+                () -> convocatoriaService.inscribirEstudiante(100L, null, docUser.getEmail()));
+        verifyNoInteractions(convocatoriaRepository, participanteRepository);
+    }
+
+    @Test
+    @DisplayName("CU13: una convocatoria en borrador no recibe inscripciones")
+    void rechazaInscripcionAntesDePublicar() {
+        User estudiante = new User("Eva", "Prueba", "eva@uagrm.edu.bo", "hash",
+                Rol.ESTUDIANTE, EstadoUsuario.ACTIVO);
+        when(userRepository.findByEmail(estudiante.getEmail())).thenReturn(Optional.of(estudiante));
+        when(convocatoriaRepository.findById(100L)).thenReturn(Optional.of(sampleConv));
+
+        assertThrows(IllegalStateException.class,
+                () -> convocatoriaService.inscribirEstudiante(100L, null, estudiante.getEmail()));
+        verifyNoInteractions(participanteRepository);
+    }
+
+    @Test
+    @DisplayName("CU13: una convocatoria publicada con plazo vencido no recibe inscripciones")
+    void rechazaInscripcionFueraDePlazo() {
+        User estudiante = new User("Eva", "Prueba", "eva@uagrm.edu.bo", "hash",
+                Rol.ESTUDIANTE, EstadoUsuario.ACTIVO);
+        sampleConv.setEstado(EstadoConvocatoria.PUBLICADA);
+        sampleConv.setFechaCierre(LocalDate.now().minusDays(1));
+        when(userRepository.findByEmail(estudiante.getEmail())).thenReturn(Optional.of(estudiante));
+        when(convocatoriaRepository.findById(100L)).thenReturn(Optional.of(sampleConv));
+
+        assertThrows(IllegalStateException.class,
+                () -> convocatoriaService.inscribirEstudiante(100L, null, estudiante.getEmail()));
+        verifyNoInteractions(participanteRepository);
     }
 
     @Test

@@ -67,7 +67,7 @@ export default function NuevaConvocatoriaPage() {
   const [archivoInformacion, setArchivoInformacion] = useState<File | null>(null);
 
   const [fechaFinInscripcion, setFechaFinInscripcion] = useState("2026-11-15");
-  const [cuposMinEquipo, setCuposMinEquipo] = useState(2);
+  const [cuposMinEquipo, setCuposMinEquipo] = useState(1);
   const [cuposMaxEquipo, setCuposMaxEquipo] = useState(5);
 
   // Requisitos dinámicos
@@ -246,8 +246,8 @@ export default function NuevaConvocatoriaPage() {
       setError("La descripción de la convocatoria es obligatoria.");
       return;
     }
-    if (modalidadInscripcion === "GRUPAL" && (cuposMinEquipo < 2 || cuposMaxEquipo < cuposMinEquipo || cuposMaxEquipo > 50)) {
-      setError("La inscripción grupal requiere entre 2 y 50 integrantes y un máximo igual o mayor que el mínimo.");
+    if (modalidadInscripcion === "GRUPAL" && (cuposMinEquipo < 1 || cuposMaxEquipo < cuposMinEquipo || cuposMaxEquipo > 50)) {
+      setError("La inscripción grupal requiere entre 1 y 50 integrantes y un máximo igual o mayor que el mínimo.");
       return;
     }
 
@@ -261,7 +261,7 @@ export default function NuevaConvocatoriaPage() {
         try {
           const fileToUpload = dataURLtoFile(imagenPortada, imagenNombre || "portada_convocatoria.jpg");
           const uploadRes = await api.uploadImagen(fileToUpload);
-          finalImageUrl = uploadRes.url;
+          finalImageUrl = uploadRes.relativePath;
         } catch (uploadErr) {
           console.warn("No se pudo subir al storage físico, se continuará:", uploadErr);
         }
@@ -762,7 +762,7 @@ export default function NuevaConvocatoriaPage() {
                     <div className="text-[11px] text-ink-faint mb-1">Mínimo</div>
                     <input
                       type="number"
-                      min={2}
+                      min={1}
                       max={50}
                       value={cuposMinEquipo}
                       onChange={(e) => setCuposMinEquipo(Number(e.target.value) || 1)}
@@ -783,9 +783,9 @@ export default function NuevaConvocatoriaPage() {
                     />
                   </div>
                 </div>
-                <div className={`text-[11px] font-medium mt-1.5 ${cuposMinEquipo < 2 || cuposMaxEquipo < cuposMinEquipo || cuposMaxEquipo > 50 ? "text-danger" : "text-accent"}`}>
-                  {cuposMinEquipo < 2 || cuposMaxEquipo < cuposMinEquipo || cuposMaxEquipo > 50
-                    ? "Ingresa un rango válido entre 2 y 50 integrantes"
+                <div className={`text-[11px] font-medium mt-1.5 ${cuposMinEquipo < 1 || cuposMaxEquipo < cuposMinEquipo || cuposMaxEquipo > 50 ? "text-danger" : "text-accent"}`}>
+                  {cuposMinEquipo < 1 || cuposMaxEquipo < cuposMinEquipo || cuposMaxEquipo > 50
+                    ? "Ingresa un rango válido entre 1 y 50 integrantes"
                     : cuposMinEquipo === cuposMaxEquipo
                     ? `Hasta ${cuposMaxEquipo} integrantes`
                     : `De ${cuposMinEquipo} a ${cuposMaxEquipo} integrantes`}
