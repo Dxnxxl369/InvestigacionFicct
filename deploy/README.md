@@ -28,3 +28,9 @@ La base de datos en AWS empezó vacía, salvo la cuenta administradora y los per
 ## Desarrollo local de IA
 
 Tras iniciar sesión en Windows, la tarea `FicctLocalAI` ejecuta `deploy/start-local-ai.ps1`. Se puede ejecutar manualmente desde PowerShell. Ollama escucha solo en `127.0.0.1:11434`; el proxy autenticado escucha solo en `127.0.0.1:11435`. El backend usa `LOCAL_AI_URL` y `LOCAL_AI_TOKEN` guardados en la EC2. El modelo instalado es `qwen2.5:3b` con una petición concurrente.
+
+## Detección de IA en entregas
+
+El botón **Detectar IA** de SpeedGrader analiza el texto de archivos PDF o DOCX ya entregados y guarda el porcentaje por archivo. Usa Sapling si se configura `SAPLING_API_KEY`; de lo contrario usa `COPYLEAKS_EMAIL` y `COPYLEAKS_API_KEY`. Configura las variables en `/srv/ficct/app.env` y reinicia el backend. En desarrollo local, puedes usar variables de entorno o el archivo ignorado `backend/application-local.properties` si ejecutas el backend desde esa carpeta. No pongas las credenciales en el frontend ni en archivos versionados. Los PDF escaneados sin texto requieren OCR; esta versión no lo incluye.
+
+Sapling permite analizar el texto de un documento largo en una solicitud, pero su cuota gratuita es una **prueba de 30 días**, con 50 000 caracteres al día y 250 000 al mes. Un archivo que supere el cupo restante dará un error de cuota; no se devuelve un porcentaje parcial. Para uso gratuito permanente se necesitaría alojar un detector propio y evaluar su precisión en español.

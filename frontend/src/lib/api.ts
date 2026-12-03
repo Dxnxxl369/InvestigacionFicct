@@ -1063,6 +1063,16 @@ export interface EntregaTareaDTO {
   puntajesCriterios?: PuntajeCriterioDTO[];
 }
 
+export interface AnalisisIaEntregaDTO {
+  entregaId: number;
+  archivoIndice: number;
+  nombreArchivo: string;
+  porcentajeIa: number;
+  proveedor: string;
+  versionModelo?: string;
+  analizadoEn: string;
+}
+
 // --- TareaDTO con rubrica y miEstado ---
 export interface AdjuntoTareaDTO {
   nombre: string;
@@ -1191,6 +1201,21 @@ export const tareasAPI = {
       headers: { ...getAuthHeader() },
     });
     return handleResponse<EntregaTareaDTO[]>(res);
+  },
+
+  async getAnalisisIa(entregaId: number): Promise<AnalisisIaEntregaDTO[]> {
+    const res = await fetch(`${API_BASE_URL}/entregas/${entregaId}/analisis-ia`, {
+      headers: { ...getAuthHeader() },
+    });
+    return handleResponse<AnalisisIaEntregaDTO[]>(res);
+  },
+
+  async detectarIa(entregaId: number, archivoIndice: number): Promise<AnalisisIaEntregaDTO> {
+    const res = await fetch(`${API_BASE_URL}/entregas/${entregaId}/analisis-ia/${archivoIndice}`, {
+      method: "POST",
+      headers: { ...getAuthHeader() },
+    });
+    return handleResponse<AnalisisIaEntregaDTO>(res);
   },
 
   async calificar(entregaId: number, data: CalificarEntregaRequest): Promise<EntregaTareaDTO> {
@@ -1808,6 +1833,8 @@ export const api = {
   toggleHabilitarTarea: tareasAPI.toggleHabilitar,
   entregarTarea: tareasAPI.submitEntrega,
   getEntregasTarea: tareasAPI.getEntregas,
+  getAnalisisIaEntrega: tareasAPI.getAnalisisIa,
+  detectarIaEntrega: tareasAPI.detectarIa,
   calificarEntrega: tareasAPI.calificar,
   deleteTarea: tareasAPI.delete,
   // Mejoras

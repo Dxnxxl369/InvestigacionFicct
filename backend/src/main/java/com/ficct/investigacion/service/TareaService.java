@@ -75,7 +75,7 @@ public class TareaService {
         this.juradoAsignacionService = juradoAsignacionService;
     }
 
-    private boolean puedeDocenteGestionarTarea(Convocatoria convocatoria, User user) {
+    boolean puedeDocenteGestionarTarea(Convocatoria convocatoria, User user) {
         if (user.getRol() == Rol.ADMIN) {
             return true;
         }

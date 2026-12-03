@@ -32,6 +32,9 @@ services:
       LOCAL_AI_TOKEN: ${LOCAL_AI_TOKEN:-}
       LOCAL_AI_READ_TIMEOUT_MS: 120000
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      SAPLING_API_KEY: ${SAPLING_API_KEY:-}
+      COPYLEAKS_EMAIL: ${COPYLEAKS_EMAIL:-}
+      COPYLEAKS_API_KEY: ${COPYLEAKS_API_KEY:-}
       APP_FIREBASE_CONFIG_PATH: file:/run/secrets/firebase-service-account.json
     volumes:
       - /srv/ficct/data/uploads:/app/uploads
