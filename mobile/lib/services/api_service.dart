@@ -1917,6 +1917,7 @@ class ApiService {
     required String mensaje,
     List<Map<String, String>>? historial,
     String? rutaActual,
+    Map<String, dynamic>? draftConvocatoria,
   }) async {
     try {
       final headers = await _headers();
@@ -1928,6 +1929,8 @@ class ApiService {
               'mensaje': mensaje.trim(),
               'historial': historial ?? [],
               'rutaActual': rutaActual ?? '/dashboard',
+              if (draftConvocatoria != null && draftConvocatoria.isNotEmpty)
+                'draftConvocatoria': draftConvocatoria,
             }),
           )
           .timeout(const Duration(seconds: 45));

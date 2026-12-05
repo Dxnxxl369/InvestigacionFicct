@@ -103,6 +103,10 @@ public class CopilotoToolExecutor {
     }
 
     public String ejecutar(String fnName, String argsRaw, User user, String rutaActual, CopilotoResponse response) {
+        return ejecutar(fnName, argsRaw, user, rutaActual, response, null);
+    }
+
+    public String ejecutar(String fnName, String argsRaw, User user, String rutaActual, CopilotoResponse response, Map<String, Object> draftConvocatoria) {
         try {
             JsonNode args = objectMapper.readTree(argsRaw != null && !argsRaw.isBlank() ? argsRaw : "{}");
             return switch (fnName) {
@@ -124,6 +128,7 @@ public class CopilotoToolExecutor {
                 case "buscar_biblioteca" -> bibliotecaBusquedaHandler.ejecutar(args, response);
                 case "gestionar_notificaciones" -> notificacionesHandler.ejecutar(args, user);
                 case "generar_reporte_pdf" -> ejecutarGenerarReportePdf(args, user, response);
+                case "proponer_crear_convocatoria" -> ejecutarProponerCrearConvocatoria(args, user, draftConvocatoria, response);
                 case "abrir_agente_convocatorias" -> ejecutarAbrirAgente(args, user, response);
                 default -> "{\"ok\":false,\"error\":\"Herramienta desconocida\"}";
             };
@@ -437,6 +442,58 @@ public class CopilotoToolExecutor {
                 "titulo", titulo,
                 "totalFilas", totalFilas,
                 "columnas", rep.getColumnas() != null ? rep.getColumnas() : List.of()
+        ));
+    }
+
+    private String ejecutarProponerCrearConvocatoria(JsonNode args, User user, Map<String, Object> draftPrevio, CopilotoResponse response) throws Exception {
+        if (user.getRol() != Rol.ADMIN && user.getRol() != Rol.DOCENTE) {
+            return "{\"ok\":false,\"error\":\"Solo Docentes y Administradores pueden crear convocatorias.\"}";
+        }
+
+        Map<String, Object> merged = new LinkedHashMap<>();
+        if (draftPrevio != null) {
+            draftPrevio.forEach((k, v) -> {
+                if (v != null && !String.valueOf(v).isBlank()) merged.put(k, v);
+            });
+        }
+
+        String[] strKeys = {"titulo", "descripcion", "tipo", "modalidadInscripcion", "fechaCierre", "tamanoEquipo", "plantillaNombre", "estadoDestino"};
+        for (String key : strKeys) {
+            if (args.hasNonNull(key)) {
+                String val = args.get(key).asText("").trim();
+                if (!val.isBlank()) merged.put(key, val);
+            }
+        }
+        if (args.hasNonNull("maxIntegrantesFeria")) {
+            int maxInt = args.get("maxIntegrantesFeria").asInt(0);
+            if (maxInt > 0) merged.put("maxIntegrantesFeria", maxInt);
+        }
+        if (args.has("requisitos") && args.get("requisitos").isArray()) {
+            List<String> reqs = new ArrayList<>();
+            args.get("requisitos").forEach(n -> {
+                String r = n.asText("").trim();
+                if (!r.isBlank()) reqs.add(r);
+            });
+            if (!reqs.isEmpty()) merged.put("requisitos", reqs);
+        }
+
+        merged.putIfAbsent("tipo", "FERIA");
+        merged.putIfAbsent("modalidadInscripcion", "GRUPAL");
+        merged.putIfAbsent("estadoDestino", "PUBLICADA");
+
+        ConfirmacionPendiente conf = new ConfirmacionPendiente();
+        conf.setTipoAccion("CREAR_CONVOCATORIA");
+        conf.setTargetId(0L);
+        conf.setTitulo("Borrador de Convocatoria (HITL)");
+        conf.setDetalle("Puedes seguir dictando campos para actualizar este borrador o confirmar para crearla.");
+        conf.setDatosConvocatoria(merged);
+
+        response.setAccion("CONFIRMAR_ACCION");
+        response.setConfirmacionPendiente(conf);
+
+        return objectMapper.writeValueAsString(Map.of(
+                "ok", true,
+                "borradorActualizado", merged
         ));
     }
 

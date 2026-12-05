@@ -74,17 +74,18 @@ public class CopilotoService {
 
     private String ejecutarHarnessCopiloto(CopilotoRequest request, User user, CopilotoResponse response) throws Exception {
         String rama = clasificarRama(request, user);
-        String systemPrompt = promptBuilder.construirSystemPromptPorRama(user, request.getRutaActual(), rama);
+        String systemPrompt = promptBuilder.construirSystemPromptPorRama(user, request.getRutaActual(), rama, request.getDraftConvocatoria());
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt));
 
         if (request.getHistorial() != null && !request.getHistorial().isEmpty()) {
-            int start = Math.max(0, request.getHistorial().size() - 6);
+            int start = Math.max(0, request.getHistorial().size() - 4);
             for (int i = start; i < request.getHistorial().size(); i++) {
                 ChatMessage hm = request.getHistorial().get(i);
                 if (hm.getTexto() == null || hm.getTexto().isBlank()) continue;
                 String role = "COPILOTO".equalsIgnoreCase(hm.getRemitente()) ? "assistant" : "user";
-                messages.add(Map.of("role", role, "content", hm.getTexto()));
+                String txt = hm.getTexto().length() > 350 ? hm.getTexto().substring(0, 350) : hm.getTexto();
+                messages.add(Map.of("role", role, "content", txt));
             }
         }
         messages.add(Map.of("role", "user", "content", request.getMensaje()));
@@ -126,7 +127,7 @@ public class CopilotoService {
                         output = "{\"ok\":false,\"info\":\"Esta misma consulta ya se ejecutó en este turno. Usa los datos ya obtenidos para responder al usuario.\"}";
                     } else {
                         huboNuevaLlamada = true;
-                        output = toolExecutor.ejecutar(fnName, argsRaw, user, request.getRutaActual(), response);
+                        output = toolExecutor.ejecutar(fnName, argsRaw, user, request.getRutaActual(), response, request.getDraftConvocatoria());
                         if ("navegar_a".equals(fnName) && "NAVEGAR".equals(response.getAccion())) {
                             return "Listo, te redirijo a la sección solicitada.";
                         }
@@ -172,6 +173,11 @@ public class CopilotoService {
         }
         if (msg.matches("^(ayuda|qu[eé] puedes hacer)[!.,?\\s]*$")) {
             return "CHARLA";
+        }
+        if (request.getDraftConvocatoria() != null && !request.getDraftConvocatoria().isEmpty()) {
+            if (!msg.contains("reporte") && !msg.contains("pdf") && !msg.contains("biblioteca")) {
+                return "CONVOCATORIAS";
+            }
         }
         if (msg.contains("plantilla") || msg.contains("primer avance") || msg.contains("segundo avance") || msg.contains("presentación final") || msg.contains("presentacion final")) {
             return "PLANTILLAS";

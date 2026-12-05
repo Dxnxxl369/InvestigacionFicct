@@ -48,9 +48,12 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   bool _escuchando = false;
   bool _usandoNativo = false;
   bool _transcribiendo = false;
-  bool _ttsActivo = false;
+  bool _ttsActivo = true;
+  String _vozPerfil = 'natural';
+  Map<String, dynamic>? _activeConvocatoriaDraft;
 
   String get _cacheKey => 'copiloto_mobile_cache_${widget.userId ?? 0}';
+  String get _draftKey => 'copiloto_mobile_conv_draft_${widget.userId ?? 0}';
 
   List<String> get _sugerencias {
     final ruta = widget.rutaActual.toLowerCase();
@@ -107,8 +110,46 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       duration: const Duration(milliseconds: 700),
     );
     _tts.setLanguage('es-ES');
-    _tts.setSpeechRate(0.52);
+    _aplicarPerfilVoz(_vozPerfil);
+    _cargarPreferenciasVoz();
     _cargarCache();
+  }
+
+  Future<void> _cargarPreferenciasVoz() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedEnabled = prefs.getBool('copiloto_mobile_voice_enabled');
+      final savedProfile = prefs.getString('copiloto_mobile_voice_profile');
+      final savedDraft = prefs.getString(_draftKey);
+      if (!mounted) return;
+      setState(() {
+        if (savedEnabled != null) _ttsActivo = savedEnabled;
+        if (savedProfile != null && savedProfile.isNotEmpty) _vozPerfil = savedProfile;
+        if (savedDraft != null && savedDraft.isNotEmpty) {
+          final parsed = jsonDecode(savedDraft);
+          if (parsed is Map) _activeConvocatoriaDraft = Map<String, dynamic>.from(parsed);
+        }
+      });
+      await _aplicarPerfilVoz(_vozPerfil);
+    } catch (_) {}
+  }
+
+  Future<void> _aplicarPerfilVoz(String perfil) async {
+    try {
+      if (perfil == 'mujer') {
+        await _tts.setPitch(1.18);
+        await _tts.setSpeechRate(0.54);
+      } else if (perfil == 'grave') {
+        await _tts.setPitch(0.82);
+        await _tts.setSpeechRate(0.48);
+      } else if (perfil == 'rapida') {
+        await _tts.setPitch(1.0);
+        await _tts.setSpeechRate(0.64);
+      } else {
+        await _tts.setPitch(1.0);
+        await _tts.setSpeechRate(0.52);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -408,11 +449,24 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       mensaje: texto,
       historial: historial,
       rutaActual: widget.rutaActual,
+      draftConvocatoria: _activeConvocatoriaDraft,
     );
 
     if (!mounted) return;
 
     final accion = (resp['accion'] ?? 'NONE').toString();
+    if (resp['confirmacionPendiente'] is Map) {
+      final cp = Map<String, dynamic>.from(resp['confirmacionPendiente'] as Map);
+      if (cp['tipoAccion'] == 'CREAR_CONVOCATORIA' && cp['datosConvocatoria'] is Map) {
+        _activeConvocatoriaDraft = Map<String, dynamic>.from(cp['datosConvocatoria'] as Map);
+        SharedPreferences.getInstance().then((prefs) => prefs.setString(_draftKey, jsonEncode(_activeConvocatoriaDraft)));
+        for (final m in _mensajes) {
+          if (m['confirmacion'] is Map && (m['confirmacion'] as Map)['tipoAccion'] == 'CREAR_CONVOCATORIA') {
+            m['confirmacionResuelta'] = true;
+          }
+        }
+      }
+    }
     final msgBot = <String, dynamic>{
       'id': 'b-${DateTime.now().millisecondsSinceEpoch}',
       'role': 'assistant',
@@ -515,14 +569,19 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
 
     final resp = await ApiService.confirmarCopiloto({
       'tipoAccion': conf['tipoAccion'],
-      'targetId': conf['targetId'],
+      'targetId': conf['targetId'] ?? 0,
       if (targetIds != null) 'targetIds': targetIds,
       'valorTexto': conf['valorTexto'],
       'habilitada': conf['habilitada'],
       'fechaHabilitacion': conf['fechaHabilitacion'],
       'fechaEntrega': conf['fechaEntrega'],
       'fechaCorte': conf['fechaCorte'],
+      if (conf['datosConvocatoria'] != null) 'datosConvocatoria': conf['datosConvocatoria'],
     });
+    if (conf['tipoAccion'] == 'CREAR_CONVOCATORIA') {
+      _activeConvocatoriaDraft = null;
+      SharedPreferences.getInstance().then((prefs) => prefs.remove(_draftKey));
+    }
 
     if (!mounted) return;
     setState(() {
@@ -538,6 +597,8 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   }
 
   void _cancelarAccion(String msgId) {
+    _activeConvocatoriaDraft = null;
+    SharedPreferences.getInstance().then((prefs) => prefs.remove(_draftKey));
     setState(() {
       for (final m in _mensajes) {
         if (m['id'] == msgId) m['confirmacionResuelta'] = true;
@@ -792,17 +853,40 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                       ],
                     ),
                   ),
+                  PopupMenuButton<String>(
+                    icon: Icon(Icons.record_voice_over_rounded, color: _ttsActivo ? AppTheme.accent : faintColor, size: 19),
+                    tooltip: 'Cambiar voz del agente',
+                    onSelected: (val) async {
+                      setState(() {
+                        _vozPerfil = val;
+                        _ttsActivo = true;
+                      });
+                      await _aplicarPerfilVoz(val);
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setString('copiloto_mobile_voice_profile', val);
+                      await prefs.setBool('copiloto_mobile_voice_enabled', true);
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'natural', child: Text('Voz: Natural')),
+                      PopupMenuItem(value: 'mujer', child: Text('Voz: Mujer')),
+                      PopupMenuItem(value: 'grave', child: Text('Voz: Grave')),
+                      PopupMenuItem(value: 'rapida', child: Text('Voz: Rápida')),
+                    ],
+                  ),
                   IconButton(
                     icon: Icon(
                       _ttsActivo ? Icons.volume_up_rounded : Icons.volume_off_rounded,
                       color: _ttsActivo ? AppTheme.accent : faintColor,
                       size: 20,
                     ),
-                    onPressed: () {
-                      setState(() => _ttsActivo = !_ttsActivo);
-                      if (!_ttsActivo) _tts.stop();
+                    onPressed: () async {
+                      final next = !_ttsActivo;
+                      setState(() => _ttsActivo = next);
+                      if (!next) _tts.stop();
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('copiloto_mobile_voice_enabled', next);
                     },
-                    tooltip: _ttsActivo ? 'Silenciar lectura en voz alta' : 'Leer respuestas en voz alta',
+                    tooltip: _ttsActivo ? 'Desactivar voz del agente' : 'Activar voz del agente',
                   ),
                   IconButton(
                     icon: Icon(Icons.refresh_rounded, color: faintColor, size: 20),
@@ -1372,6 +1456,40 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                   ),
               ],
             ),
+          ],
+
+          if (conf['tipoAccion'] == 'CREAR_CONVOCATORIA' && conf['datosConvocatoria'] is Map) ...[
+            const SizedBox(height: 8),
+            Builder(builder: (_) {
+              final dc = conf['datosConvocatoria'] as Map;
+              Widget chip(String lbl, dynamic val) {
+                final txt = (val ?? '').toString().trim();
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: txt.isNotEmpty ? Colors.green.withValues(alpha: 0.12) : surfaceColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: txt.isNotEmpty ? Colors.green.withValues(alpha: 0.45) : borderColor),
+                  ),
+                  child: Text(
+                    '$lbl: ${txt.isNotEmpty ? txt : "Pendiente"}',
+                    style: TextStyle(fontSize: 11, color: textColor, fontWeight: txt.isNotEmpty ? FontWeight.w600 : FontWeight.w400),
+                  ),
+                );
+              }
+              return Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  chip('Título', dc['titulo']),
+                  chip('Tipo', dc['tipo']),
+                  chip('Modalidad', dc['modalidadInscripcion']),
+                  chip('Cierre', dc['fechaCierre']),
+                  chip('Cupos/Equipo', dc['tamanoEquipo']),
+                  chip('Estado', dc['estadoDestino']),
+                ],
+              );
+            }),
           ],
 
           if (esFormularioTarea) ...[

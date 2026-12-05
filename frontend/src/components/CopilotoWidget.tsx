@@ -80,7 +80,24 @@ export default function CopilotoWidget() {
   const [cargando, setCargando] = useState(false);
   const [escuchando, setEscuchando] = useState(false);
   const [transcribiendo, setTranscribiendo] = useState(false);
-  const [vozActiva, setVozActiva] = useState(false);
+  const [vozActiva, setVozActiva] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    try {
+      const saved = localStorage.getItem("copiloto_voice_enabled");
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
+    }
+  });
+  const [vozPerfil, setVozPerfil] = useState<string>(() => {
+    if (typeof window === "undefined") return "natural";
+    try {
+      return localStorage.getItem("copiloto_voice_profile") || "natural";
+    } catch {
+      return "natural";
+    }
+  });
+  const [draftConvocatoria, setDraftConvocatoria] = useState<Record<string, any> | null>(null);
   const [errorVoz, setErrorVoz] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -91,6 +108,7 @@ export default function CopilotoWidget() {
   const rol = user?.rol || "ESTUDIANTE";
   const nombreCorto = user?.nombre ? user.nombre.split(" ")[0] : "Hola";
   const cacheKey = `copiloto_chat_cache_${user?.id || "guest"}`;
+  const draftKey = `copiloto_draft_conv_${user?.id || "guest"}`;
   const posKey = `copiloto_bubble_pos_${user?.id || "guest"}`;
 
   const crearBienvenida = useCallback(
@@ -321,7 +339,14 @@ export default function CopilotoWidget() {
           mensaje: texto,
           historial: historialParaApi,
           rutaActual: pathname,
+          draftConvocatoria: draftConvocatoria || undefined,
         });
+
+        if (resp.confirmacionPendiente?.tipoAccion === "CREAR_CONVOCATORIA" && resp.confirmacionPendiente.datosConvocatoria) {
+          const nextDraft = resp.confirmacionPendiente.datosConvocatoria;
+          setDraftConvocatoria(nextDraft);
+          try { sessionStorage.setItem(draftKey, JSON.stringify(nextDraft)); } catch {}
+        }
 
         const botMsg: ChatItem = {
           id: `b-${Date.now()}`,
@@ -333,7 +358,12 @@ export default function CopilotoWidget() {
           confirmacionResuelta: false,
           reporte: resp.reporteGenerado || null,
         };
-        setMensajes((prev) => [...prev, botMsg]);
+        setMensajes((prev) => {
+          const base = resp.confirmacionPendiente?.tipoAccion === "CREAR_CONVOCATORIA"
+            ? prev.map((m) => (m.confirmacion?.tipoAccion === "CREAR_CONVOCATORIA" ? { ...m, confirmacionResuelta: true } : m))
+            : prev;
+          return [...base, botMsg];
+        });
         leerEnVozAlta(resp.mensaje);
 
         if (resp.accion === "NAVEGAR" && resp.rutaDestino) {
@@ -367,7 +397,7 @@ export default function CopilotoWidget() {
         setCargando(false);
       }
     },
-    [input, cargando, mensajes, pathname, router]
+    [input, cargando, mensajes, pathname, router, draftConvocatoria, draftKey]
   );
 
   const descargarPdfBase64 = (rep: CopilotoReporteGenerado) => {
@@ -430,7 +460,12 @@ export default function CopilotoWidget() {
         fechaHabilitacion: conf.fechaHabilitacion || null,
         fechaEntrega: conf.fechaEntrega || null,
         fechaCorte: conf.fechaCorte || null,
+        datosConvocatoria: conf.datosConvocatoria || null,
       });
+      if (conf.tipoAccion === "CREAR_CONVOCATORIA") {
+        setDraftConvocatoria(null);
+        try { sessionStorage.removeItem(draftKey); } catch {}
+      }
       setMensajes((prev) => [
         ...prev,
         {
@@ -488,6 +523,8 @@ export default function CopilotoWidget() {
   };
 
   const cancelarAccion = (msgId: string) => {
+    setDraftConvocatoria(null);
+    try { sessionStorage.removeItem(draftKey); } catch {}
     setMensajes((prev) => [
       ...prev.map((m) =>
         m.id === msgId ? { ...m, confirmacionResuelta: true } : m
@@ -507,10 +544,28 @@ export default function CopilotoWidget() {
       const limpio = texto.replace(/[*_`#]/g, "").slice(0, 420);
       const utter = new SpeechSynthesisUtterance(limpio);
       utter.lang = "es-ES";
-      utter.rate = 1.05;
+      const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("es"));
+      if (vozPerfil === "mujer") {
+        utter.pitch = 1.15;
+        utter.rate = 1.05;
+        const fem = voices.find((v) => /female|mujer|helena|sabina|sofia|dalia|laura|monica/i.test(v.name));
+        if (fem) utter.voice = fem;
+      } else if (vozPerfil === "grave") {
+        utter.pitch = 0.82;
+        utter.rate = 0.98;
+        const masc = voices.find((v) => /male|hombre|pablo|jorge|raul|diego/i.test(v.name));
+        if (masc) utter.voice = masc;
+      } else if (vozPerfil === "rapida") {
+        utter.pitch = 1.0;
+        utter.rate = 1.22;
+      } else {
+        utter.pitch = 1.0;
+        utter.rate = 1.05;
+        if (voices[0]) utter.voice = voices[0];
+      }
       window.speechSynthesis.speak(utter);
     } catch {}
-  }, [vozActiva]);
+  }, [vozActiva, vozPerfil]);
 
   const toggleMicrofono = async () => {
     setErrorVoz(null);
@@ -580,9 +635,11 @@ export default function CopilotoWidget() {
   const reiniciarChat = () => {
     const welcome = [crearBienvenida()];
     setMensajes(welcome);
+    setDraftConvocatoria(null);
     setErrorVoz(null);
     try {
       sessionStorage.removeItem(cacheKey);
+      sessionStorage.removeItem(draftKey);
     } catch {}
   };
 
@@ -657,16 +714,34 @@ export default function CopilotoWidget() {
               </div>
             </div>
             <div className="flex items-center gap-1">
+              {vozActiva && (
+                <select
+                  value={vozPerfil}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setVozPerfil(val);
+                    try { localStorage.setItem("copiloto_voice_profile", val); } catch {}
+                  }}
+                  title="Cambiar voz del Copiloto"
+                  className="bg-surface-alt border border-line rounded-lg px-1.5 py-1 text-[10.5px] font-semibold text-ink outline-none"
+                >
+                  <option value="natural">Voz: Natural</option>
+                  <option value="mujer">Voz: Mujer</option>
+                  <option value="grave">Voz: Grave</option>
+                  <option value="rapida">Voz: Rápida</option>
+                </select>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   const next = !vozActiva;
                   setVozActiva(next);
+                  try { localStorage.setItem("copiloto_voice_enabled", String(next)); } catch {}
                   if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
                     window.speechSynthesis.cancel();
                   }
                 }}
-                title={vozActiva ? "Silenciar lectura en voz alta" : "Leer respuestas en voz alta"}
+                title={vozActiva ? "Desactivar voz del agente" : "Activar voz del agente"}
                 className={`p-2 rounded-xl transition-colors cursor-pointer ${
                   vozActiva
                     ? "text-accent bg-accent/15"
@@ -769,6 +844,87 @@ export default function CopilotoWidget() {
                       <p className="text-[11px] text-ink-faint">
                         {msg.confirmacion.detalle}
                       </p>
+                    )}
+
+                    {/* Tarjeta progresiva de creación de convocatoria (precarga por dictado/texto) */}
+                    {msg.confirmacion.tipoAccion === "CREAR_CONVOCATORIA" && msg.confirmacion.datosConvocatoria && (
+                      <div className="space-y-2 pt-1.5 border-t border-amber-500/20">
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <label className="col-span-2 flex flex-col gap-0.5 text-[10.5px] text-ink-faint">
+                            <span>Título</span>
+                            <input
+                              type="text"
+                              value={msg.confirmacion.datosConvocatoria.titulo || ""}
+                              onChange={(e) => {
+                                const next = { ...msg.confirmacion!.datosConvocatoria, titulo: e.target.value };
+                                setDraftConvocatoria(next);
+                                actualizarConfirmacion(msg.id, { datosConvocatoria: next });
+                              }}
+                              placeholder="Pendiente de dictar..."
+                              className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10.5px] text-ink-faint">
+                            <span>Tipo</span>
+                            <select
+                              value={msg.confirmacion.datosConvocatoria.tipo || "FERIA"}
+                              onChange={(e) => {
+                                const next = { ...msg.confirmacion!.datosConvocatoria, tipo: e.target.value };
+                                setDraftConvocatoria(next);
+                                actualizarConfirmacion(msg.id, { datosConvocatoria: next });
+                              }}
+                              className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink"
+                            >
+                              <option value="FERIA">FERIA</option>
+                              <option value="HACKATHON">HACKATHON</option>
+                              <option value="CONCURSO">CONCURSO</option>
+                              <option value="INVESTIGACION">INVESTIGACION</option>
+                            </select>
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10.5px] text-ink-faint">
+                            <span>Modalidad</span>
+                            <select
+                              value={msg.confirmacion.datosConvocatoria.modalidadInscripcion || "GRUPAL"}
+                              onChange={(e) => {
+                                const next = { ...msg.confirmacion!.datosConvocatoria, modalidadInscripcion: e.target.value };
+                                setDraftConvocatoria(next);
+                                actualizarConfirmacion(msg.id, { datosConvocatoria: next });
+                              }}
+                              className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink"
+                            >
+                              <option value="GRUPAL">GRUPAL</option>
+                              <option value="INDIVIDUAL">INDIVIDUAL</option>
+                            </select>
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10.5px] text-ink-faint">
+                            <span>Fecha de cierre</span>
+                            <input
+                              type="date"
+                              value={(msg.confirmacion.datosConvocatoria.fechaCierre || "").slice(0, 10)}
+                              onChange={(e) => {
+                                const next = { ...msg.confirmacion!.datosConvocatoria, fechaCierre: e.target.value };
+                                setDraftConvocatoria(next);
+                                actualizarConfirmacion(msg.id, { datosConvocatoria: next });
+                              }}
+                              className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10.5px] text-ink-faint">
+                            <span>Cupos / Equipos</span>
+                            <input
+                              type="text"
+                              value={msg.confirmacion.datosConvocatoria.tamanoEquipo || ""}
+                              onChange={(e) => {
+                                const next = { ...msg.confirmacion!.datosConvocatoria, tamanoEquipo: e.target.value };
+                                setDraftConvocatoria(next);
+                                actualizarConfirmacion(msg.id, { datosConvocatoria: next });
+                              }}
+                              placeholder="Ej. 30 equipos"
+                              className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink"
+                            />
+                          </label>
+                        </div>
+                      </div>
                     )}
 
                     {/* Mini-formulario editable de 3 fechas (Tareas o Plantillas) */}
