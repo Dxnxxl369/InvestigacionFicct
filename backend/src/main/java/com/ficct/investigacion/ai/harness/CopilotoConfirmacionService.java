@@ -1,5 +1,7 @@
 package com.ficct.investigacion.ai.harness;
 
+import com.ficct.investigacion.dto.ConvocatoriaDTO;
+import com.ficct.investigacion.dto.ConvocatoriaRequest;
 import com.ficct.investigacion.dto.CopilotoDTO.ConfirmarAccionRequest;
 import com.ficct.investigacion.dto.CopilotoDTO.CopilotoResponse;
 import com.ficct.investigacion.dto.GenerarLoteGruposRequest;
@@ -7,6 +9,7 @@ import com.ficct.investigacion.dto.TareaRequest;
 import com.ficct.investigacion.model.Convocatoria;
 import com.ficct.investigacion.model.EstadoConvocatoria;
 import com.ficct.investigacion.model.EstadoUsuario;
+import com.ficct.investigacion.model.ModalidadInscripcion;
 import com.ficct.investigacion.model.Modulo;
 import com.ficct.investigacion.model.Rol;
 import com.ficct.investigacion.model.Tarea;
@@ -34,6 +37,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class CopilotoConfirmacionService {
@@ -379,6 +383,61 @@ public class CopilotoConfirmacionService {
                     userRepository.save(target);
                     resp.setMensaje("Rol de " + target.getNombreCompleto() + " actualizado a " + target.getRol().name() + ".");
                 }
+            }
+            case "CREAR_CONVOCATORIA" -> {
+                Map<String, Object> d = req.getDatosConvocatoria() != null ? req.getDatosConvocatoria() : Map.of();
+                String titulo = String.valueOf(d.getOrDefault("titulo", "Nueva Convocatoria FICCT")).trim();
+                if (titulo.isBlank()) titulo = "Nueva Convocatoria FICCT";
+                String descripcion = String.valueOf(d.getOrDefault("descripcion", "Convocatoria académica organizada mediante FicctOps.")).trim();
+                if (descripcion.isBlank()) descripcion = "Convocatoria académica organizada mediante FicctOps.";
+
+                TipoConvocatoria tipo = TipoConvocatoria.FERIA;
+                try {
+                    if (d.get("tipo") != null) tipo = TipoConvocatoria.valueOf(String.valueOf(d.get("tipo")).toUpperCase());
+                } catch (Exception ignored) {}
+
+                ModalidadInscripcion modalidad = ModalidadInscripcion.GRUPAL;
+                try {
+                    if (d.get("modalidadInscripcion") != null) modalidad = ModalidadInscripcion.valueOf(String.valueOf(d.get("modalidadInscripcion")).toUpperCase());
+                } catch (Exception ignored) {}
+
+                LocalDate fechaCierre = LocalDate.now().plusDays(30);
+                if (d.get("fechaCierre") != null && !String.valueOf(d.get("fechaCierre")).isBlank()) {
+                    try {
+                        String fc = String.valueOf(d.get("fechaCierre")).trim();
+                        fechaCierre = LocalDate.parse(fc.length() >= 10 ? fc.substring(0, 10) : fc);
+                    } catch (Exception ignored) {}
+                }
+
+                ConvocatoriaRequest cr = new ConvocatoriaRequest();
+                cr.setTitulo(titulo);
+                cr.setDescripcion(descripcion);
+                cr.setTipo(tipo);
+                cr.setModalidadInscripcion(modalidad);
+                cr.setFechaCierre(fechaCierre);
+                if (d.get("tamanoEquipo") != null && !String.valueOf(d.get("tamanoEquipo")).isBlank()) {
+                    cr.setTamanoEquipo(String.valueOf(d.get("tamanoEquipo")));
+                }
+                if (d.get("maxIntegrantesFeria") instanceof Number n && n.intValue() > 0) {
+                    cr.setMaxIntegrantesFeria(n.intValue());
+                }
+                if (d.get("requisitos") instanceof List<?> reqList) {
+                    List<String> reqs = new ArrayList<>();
+                    for (Object o : reqList) {
+                        if (o != null && !String.valueOf(o).isBlank()) reqs.add(String.valueOf(o));
+                    }
+                    cr.setRequisitos(reqs);
+                }
+
+                ConvocatoriaDTO creada = convocatoriaService.crearConvocatoria(cr, userEmail);
+                String estadoDest = d.get("estadoDestino") != null ? String.valueOf(d.get("estadoDestino")).toUpperCase() : "PUBLICADA";
+                if ("PUBLICADA".equals(estadoDest)) {
+                    convocatoriaRepository.findById(creada.getId()).ifPresent(c -> {
+                        c.setEstado(EstadoConvocatoria.PUBLICADA);
+                        convocatoriaRepository.save(c);
+                    });
+                }
+                resp.setMensaje("Convocatoria \"" + titulo + "\" creada en estado " + estadoDest + ".");
             }
             default -> throw new IllegalArgumentException("Acción de confirmación no soportada.");
         }

@@ -26,29 +26,34 @@ public class CopilotoToolRegistry {
             );
             case DOCENTE -> Set.of(
                     "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "navegar_a",
-                    "gestionar_tarea_modulo", "gestionar_convocatoria",
+                    "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "gestionar_convocatoria",
                     "gestionar_grupos", "gestionar_inscripciones",
                     "seguimiento_y_notas", "jurados_y_resumen_pdf",
                     "buscar_biblioteca", "gestionar_notificaciones",
-                    "generar_reporte_pdf", "abrir_agente_convocatorias"
+                    "generar_reporte_pdf", "abrir_agente_convocatorias", "proponer_crear_convocatoria"
             );
             case ADMIN -> Set.of(
                     "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "navegar_a",
-                    "gestionar_tarea_modulo", "gestionar_convocatoria",
+                    "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "gestionar_convocatoria",
                     "gestionar_plantilla_tarea", "consultar_plantillas",
                     "asignar_plantilla_a_eventos", "gestionar_plantilla_estructura",
                     "gestionar_grupos",
                     "gestionar_inscripciones", "seguimiento_y_notas",
                     "jurados_y_resumen_pdf", "gestionar_usuarios_admin",
                     "buscar_biblioteca", "gestionar_notificaciones",
-                    "generar_reporte_pdf", "abrir_agente_convocatorias"
+                    "generar_reporte_pdf", "abrir_agente_convocatorias", "proponer_crear_convocatoria"
             );
         };
 
+        Set<String> transversales = Set.of(
+                "consultar_mis_aulas_y_pendientes", "consultar_convocatorias",
+                "buscar_biblioteca", "navegar_a"
+        );
+
         Set<String> ramaTools = switch (rama) {
-            case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "gestionar_tarea_modulo", "seguimiento_y_notas", "navegar_a");
+            case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "seguimiento_y_notas", "navegar_a");
             case "PLANTILLAS" -> Set.of("consultar_plantillas", "asignar_plantilla_a_eventos", "gestionar_plantilla_estructura", "gestionar_plantilla_tarea", "navegar_a");
-            case "CONVOCATORIAS" -> Set.of("consultar_convocatorias", "gestionar_convocatoria", "consultar_plantillas", "abrir_agente_convocatorias", "navegar_a");
+            case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "consultar_convocatorias", "gestionar_convocatoria", "marcar_tarea_biblioteca", "consultar_plantillas", "abrir_agente_convocatorias", "navegar_a");
             case "GRUPOS_INSCRIPCIONES" -> Set.of("gestionar_grupos", "gestionar_inscripciones", "navegar_a");
             case "JURADOS_REPORTES" -> Set.of("jurados_y_resumen_pdf", "generar_reporte_pdf", "seguimiento_y_notas", "consultar_mis_aulas_y_pendientes", "navegar_a");
             default -> Set.of("buscar_biblioteca", "gestionar_notificaciones", "gestionar_usuarios_admin", "navegar_a");
@@ -59,7 +64,8 @@ public class CopilotoToolRegistry {
                     Object fnObj = t.get("function");
                     if (!(fnObj instanceof Map<?, ?> fnMap)) return false;
                     String name = String.valueOf(fnMap.get("name"));
-                    return permitidasPorRol.contains(name) && ramaTools.contains(name);
+                    return permitidasPorRol.contains(name)
+                            && (ramaTools.contains(name) || transversales.contains(name));
                 })
                 .toList();
     }
@@ -94,6 +100,16 @@ public class CopilotoToolRegistry {
                                 "fechaHabilitacion", Map.of("type", "string"),
                                 "fechaEntrega", Map.of("type", "string"),
                                 "fechaCorte", Map.of("type", "string")
+                        )),
+
+                tool("marcar_tarea_biblioteca",
+                        "Marca o desmarca una tarea específica de un módulo/aula para que sus entregas se publiquen automáticamente en la Biblioteca Virtual al finalizar la actividad (solo ADMIN o DOCENTE).",
+                        List.of("tareaTitulo"),
+                        Map.of(
+                                "tareaTitulo", Map.of("type", "string"),
+                                "aulaNombre", Map.of("type", "string"),
+                                "moduloNombre", Map.of("type", "string"),
+                                "publicar", Map.of("type", "boolean")
                         )),
 
                 tool("consultar_convocatorias",
@@ -222,6 +238,22 @@ public class CopilotoToolRegistry {
                         List.of("consultaNatural"),
                         Map.of(
                                 "consultaNatural", Map.of("type", "string")
+                        )),
+
+                tool("proponer_crear_convocatoria",
+                        "Crea o actualiza incrementalmente un borrador de convocatoria en el chat (fusión con BORRADOR_CONVOCATORIA_ACTIVO). Todos los campos son opcionales: pasa solo los datos nuevos o modificados dictados por el usuario (solo ADMIN o DOCENTE).",
+                        List.of(),
+                        Map.of(
+                                "titulo", Map.of("type", "string"),
+                                "descripcion", Map.of("type", "string"),
+                                "tipo", Map.of("type", "string", "enum", List.of("FERIA", "HACKATHON", "CONCURSO", "INVESTIGACION")),
+                                "modalidadInscripcion", Map.of("type", "string", "enum", List.of("INDIVIDUAL", "GRUPAL")),
+                                "fechaCierre", Map.of("type", "string", "description", "Formato YYYY-MM-DD"),
+                                "tamanoEquipo", Map.of("type", "string", "description", "Ej. 30 equipos o hasta 4 integrantes"),
+                                "maxIntegrantesFeria", Map.of("type", "integer"),
+                                "plantillaNombre", Map.of("type", "string"),
+                                "estadoDestino", Map.of("type", "string", "enum", List.of("PUBLICADA", "BORRADOR")),
+                                "requisitos", Map.of("type", "array", "items", Map.of("type", "string"))
                         )),
 
                 tool("abrir_agente_convocatorias",

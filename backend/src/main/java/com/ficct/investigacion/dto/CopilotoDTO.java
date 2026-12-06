@@ -25,6 +25,7 @@ public class CopilotoDTO {
         private String mensaje;
         private String rutaActual;
         private List<ChatMessage> historial;
+        private java.util.Map<String, Object> draftConvocatoria;
 
         public String getMensaje() { return mensaje; }
         public void setMensaje(String mensaje) { this.mensaje = mensaje; }
@@ -32,6 +33,8 @@ public class CopilotoDTO {
         public void setRutaActual(String rutaActual) { this.rutaActual = rutaActual; }
         public List<ChatMessage> getHistorial() { return historial; }
         public void setHistorial(List<ChatMessage> historial) { this.historial = historial; }
+        public java.util.Map<String, Object> getDraftConvocatoria() { return draftConvocatoria; }
+        public void setDraftConvocatoria(java.util.Map<String, Object> draftConvocatoria) { this.draftConvocatoria = draftConvocatoria; }
     }
 
     public static class OpcionNavegacion {
@@ -102,6 +105,7 @@ public class CopilotoDTO {
         private String fechaEntrega;
         private String fechaCorte;
         private List<ItemConfirmacion> items = new ArrayList<>();
+        private java.util.Map<String, Object> datosConvocatoria;
 
         public ConfirmacionPendiente() {}
 
@@ -140,6 +144,8 @@ public class CopilotoDTO {
         public void setFechaCorte(String fechaCorte) { this.fechaCorte = fechaCorte; }
         public List<ItemConfirmacion> getItems() { return items; }
         public void setItems(List<ItemConfirmacion> items) { this.items = items; }
+        public java.util.Map<String, Object> getDatosConvocatoria() { return datosConvocatoria; }
+        public void setDatosConvocatoria(java.util.Map<String, Object> datosConvocatoria) { this.datosConvocatoria = datosConvocatoria; }
     }
 
     public static class ConfirmarAccionRequest {
@@ -151,6 +157,7 @@ public class CopilotoDTO {
         private String fechaHabilitacion;
         private String fechaEntrega;
         private String fechaCorte;
+        private java.util.Map<String, Object> datosConvocatoria;
 
         public String getTipoAccion() { return tipoAccion; }
         public void setTipoAccion(String tipoAccion) { this.tipoAccion = tipoAccion; }
@@ -168,6 +175,8 @@ public class CopilotoDTO {
         public void setFechaEntrega(String fechaEntrega) { this.fechaEntrega = fechaEntrega; }
         public String getFechaCorte() { return fechaCorte; }
         public void setFechaCorte(String fechaCorte) { this.fechaCorte = fechaCorte; }
+        public java.util.Map<String, Object> getDatosConvocatoria() { return datosConvocatoria; }
+        public void setDatosConvocatoria(java.util.Map<String, Object> datosConvocatoria) { this.datosConvocatoria = datosConvocatoria; }
     }
 
     public static class ReporteGeneradoDTO {

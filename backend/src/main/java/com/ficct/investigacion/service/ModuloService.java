@@ -42,17 +42,7 @@ public class ModuloService {
     }
 
     private boolean puedeGestionarModulo(Convocatoria convocatoria, User user) {
-        if (user.getRol() == Rol.ADMIN) {
-            return true;
-        }
-        if (user.getRol() == Rol.DOCENTE) {
-            if (convocatoria.getCreador() != null && convocatoria.getCreador().getId().equals(user.getId())) {
-                return true;
-            }
-            return participanteRepository.existsByConvocatoriaIdAndUsuarioIdAndRolAndEstadoInscripcion(
-                    convocatoria.getId(), user.getId(), Rol.DOCENTE, EstadoInscripcion.ACEPTADO);
-        }
-        return false;
+        return user.getRol() == Rol.ADMIN || user.getRol() == Rol.DOCENTE;
     }
 
     @Transactional(readOnly = true)
@@ -123,6 +113,21 @@ public class ModuloService {
         }
         if (request.getActivo() != null) {
             modulo.setActivo(request.getActivo());
+            if (Boolean.TRUE.equals(request.getActivo())) {
+                List<Tarea> tareasDelModulo = tareaRepository.findByConvocatoriaOrderByCreatedAtDesc(modulo.getConvocatoria())
+                        .stream()
+                        .filter(t -> t.getModulo() != null && t.getModulo().getId().equals(modulo.getId()))
+                        .toList();
+                for (Tarea t : tareasDelModulo) {
+                    if (t.isPlantillaModulo() && !t.isHabilitada()) {
+                        t.setHabilitada(true);
+                        t.setVisibleEstudiantes(true);
+                    }
+                }
+                if (!tareasDelModulo.isEmpty()) {
+                    tareaRepository.saveAll(tareasDelModulo);
+                }
+            }
         }
 
         Modulo saved = moduloRepository.save(modulo);

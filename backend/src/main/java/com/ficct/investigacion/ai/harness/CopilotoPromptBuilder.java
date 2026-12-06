@@ -4,6 +4,8 @@ import com.ficct.investigacion.model.User;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Component
 public class CopilotoPromptBuilder {
@@ -31,32 +33,49 @@ public class CopilotoPromptBuilder {
     }
 
     public String construirSystemPromptPorRama(User user, String rutaActual, String rama) {
+        return construirSystemPromptPorRama(user, rutaActual, rama, null);
+    }
+
+    public String construirSystemPromptPorRama(User user, String rutaActual, String rama, Map<String, Object> draftConvocatoria) {
         String contextoPantalla = contextResolver.describirContextoRuta(rutaActual, user);
         String guiaRama = switch (rama) {
-            case "AULAS_TAREAS" -> "- Pendientes/aulas -> `consultar_mis_aulas_y_pendientes`.\n- Habilitar/cerrar/fechas tareas -> `gestionar_tarea_modulo`.\n- Quién falta entregar o exportar notas -> `seguimiento_y_notas`.\n- Ir a vista -> `navegar_a`.";
+            case "AULAS_TAREAS" -> "- Pendientes/aulas -> `consultar_mis_aulas_y_pendientes`.\n- Habilitar/cerrar/fechas tareas -> `gestionar_tarea_modulo`.\n- Marcar o quitar tarea para publicar en Biblioteca al finalizar -> `marcar_tarea_biblioteca`.\n- Quién falta entregar o exportar notas -> `seguimiento_y_notas`.\n- Ir a vista -> `navegar_a`.";
             case "PLANTILLAS" -> "- Consultar/contar plantillas, sus tareas o qué plantillas tiene asignadas en orden una categoría (Feria/Hackathon/etc.) -> `consultar_plantillas`.\n- Al responder sobre `consultar_plantillas`, respeta fielmente el `orden` (1, 2...), `asignadasEnOrden` vs `noAsignadas`, y NO mezcles tareas de una plantilla con otra.\n- Habilitar/deshabilitar plantilla en tipos (Ferias, Hackathones) o en eventos específicos -> `asignar_plantilla_a_eventos`.\n- Crear/renombrar/eliminar plantilla o agregar/quitar tarea -> `gestionar_plantilla_estructura`.\n- Editar fechas/habilitación de una tarea de plantilla -> `gestionar_plantilla_tarea`.\n- Solo navegar si piden ir a la vista -> `navegar_a`.";
-            case "CONVOCATORIAS" -> "- Consultar/contar ferias, hackathones, concursos o borradores -> `consultar_convocatorias`.\n- Publicar/archivar/estado convocatorias -> `gestionar_convocatoria`.\n- Consultar plantillas -> `consultar_plantillas`.\n- Crear nueva convocatoria -> `abrir_agente_convocatorias`.\n- Ir a vista -> `navegar_a`.";
+            case "CONVOCATORIAS" -> "- Crear o actualizar un borrador progresivo de convocatoria por dictado/texto -> `proponer_crear_convocatoria` (pasa SOLO los campos nuevos o modificados; el sistema los fusiona con BORRADOR_CONVOCATORIA_ACTIVO).\n- Consultar/contar ferias, hackathones, concursos o borradores -> `consultar_convocatorias`.\n- Publicar/archivar/estado convocatorias -> `gestionar_convocatoria`.\n- Consultar plantillas -> `consultar_plantillas`.\n- Ir a vista -> `navegar_a`.";
             case "GRUPOS_INSCRIPCIONES" -> "- Grupos/equipos o estudiantes sin grupo -> `gestionar_grupos`.\n- Inscripciones pendientes -> `gestionar_inscripciones`.\n- Ir a vista -> `navegar_a`.";
             case "JURADOS_REPORTES" -> "- Jurados, evaluaciones o resumir PDF -> `jurados_y_resumen_pdf`.\n- Reporte PDF (SOLO si pide reporte/PDF) -> `generar_reporte_pdf`.\n- Exportar notas -> `seguimiento_y_notas`.\n- Pendientes -> `consultar_mis_aulas_y_pendientes`.";
             case "CHARLA" -> "- Responde directo en español cordial (máximo 2 líneas).";
             default -> "- Biblioteca -> `buscar_biblioteca`.\n- Notificaciones -> `gestionar_notificaciones`.\n- Usuarios/estadísticas ADMIN -> `gestionar_usuarios_admin`.\n- Ir a vista -> `navegar_a`.";
         };
+        String bloqueDraft = "";
+        if (draftConvocatoria != null && !draftConvocatoria.isEmpty()) {
+            Map<String, Object> limpio = new LinkedHashMap<>();
+            draftConvocatoria.forEach((k, v) -> {
+                if (v != null && !String.valueOf(v).isBlank()) {
+                    limpio.put(k, v);
+                }
+            });
+            if (!limpio.isEmpty()) {
+                bloqueDraft = "\nBORRADOR_CONVOCATORIA_ACTIVO=" + limpio + "\n- Si el usuario agrega o corrige datos de esta convocatoria, llama a `proponer_crear_convocatoria` con los campos nuevos; no repitas preguntas ya respondidas.";
+            }
+        }
         return """
                 Eres el Copiloto IA de FICCT - UAGRM.
                 Fecha: %s | Usuario: %s %s | Rol: %s | Ubicación: %s
 
                 REGLAS:
-                - Responde en español cordial y directo (máximo 2-3 líneas).
+                - Responde en español cordial, claro y directo. Usa viñetas breves si listas varios elementos.
                 - PROHIBIDO mencionar rutas "/dashboard...", IDs, SQL, tablas Markdown inventadas con "[campo]" ni sugerir notas numéricas.
-                - Usa SOLO las herramientas disponibles cuando necesites datos reales. NUNCA inventes ni afirmes si existen o no ferias, convocatorias, plantillas o usuarios, ni imites mensajes anteriores como 'Listo, fue habilitada...' sin haber ejecutado primero la herramienta correspondiente. No generes PDF si solo hacen una pregunta simple.
-                %s
+                - Usa las herramientas disponibles cuando necesites datos reales; puedes encadenar varias consultas si necesitas información previa antes de responder o actuar. NUNCA inventes datos ni afirmes haber ejecutado un cambio sin llamar antes a la herramienta. No generes PDF si solo hacen una pregunta simple.
+                %s%s
                 """.formatted(
                 LocalDate.now(),
                 user.getNombre(),
                 user.getApellido() != null ? user.getApellido() : "",
                 user.getRol().name(),
                 contextoPantalla,
-                guiaRama
+                guiaRama,
+                bloqueDraft
         );
     }
 
