@@ -73,8 +73,9 @@ public class ModuloService {
         }
 
         if (request.getPlantillaId() != null) {
-            return new ModuloDTO(plantillaService.crearModulo(convocatoria, user,
-                    request.getPlantillaId(), request.getOrden() != null ? request.getOrden() : 1));
+            Modulo creadoDesdePlantilla = plantillaService.crearModuloSeleccionado(convocatoria, user,
+                    request.getPlantillaId(), request.getOrden() != null ? request.getOrden() : 1);
+            return new ModuloDTO(creadoDesdePlantilla);
         }
         Modulo modulo = new Modulo(
                 convocatoria,

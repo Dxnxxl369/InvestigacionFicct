@@ -177,7 +177,7 @@ class JuradoAsignacionServiceTest {
                 null, true, ".pdf", 15, 100.0, convocatoria.getCreador());
         tarea.setVisibleJurados(true);
         FeriaPostulacion proyecto = new FeriaPostulacion(convocatoria, jurado);
-        EntregaTarea entrega = new EntregaTarea(tarea, jurado.getUsuario(), null,
+        EntregaTarea entrega = new EntregaTarea(tarea, jurado.getUsuario(),
                 "documento.pdf", "/archivo", null);
         entrega.setFeriaPostulacion(proyecto);
         when(participantes.findByConvocatoriaIdAndUsuarioId(10L, 2L)).thenReturn(Optional.of(jurado));

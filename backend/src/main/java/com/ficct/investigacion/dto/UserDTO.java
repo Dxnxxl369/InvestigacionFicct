@@ -18,7 +18,6 @@ public class UserDTO {
     private EstadoUsuario estado;
     private String fotoPerfil;
     private String descripcion;
-    private Boolean ocultarCursos;
     private LocalDateTime createdAt;
 
     public UserDTO() {
@@ -35,7 +34,6 @@ public class UserDTO {
         this.estado = user.getEstado();
         this.fotoPerfil = user.getFotoPerfil();
         this.descripcion = user.getDescripcion();
-        this.ocultarCursos = user.getOcultarCursos();
         this.createdAt = user.getCreatedAt();
     }
 
@@ -109,14 +107,6 @@ public class UserDTO {
 
     public void setDescripcion(String descripcion) {
         this.descripcion = descripcion;
-    }
-
-    public Boolean getOcultarCursos() {
-        return ocultarCursos != null ? ocultarCursos : false;
-    }
-
-    public void setOcultarCursos(Boolean ocultarCursos) {
-        this.ocultarCursos = ocultarCursos;
     }
 
     public LocalDateTime getCreatedAt() {

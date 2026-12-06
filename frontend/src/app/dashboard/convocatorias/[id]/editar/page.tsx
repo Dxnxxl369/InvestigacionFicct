@@ -336,6 +336,7 @@ export default function EditarConvocatoriaPage() {
         archivoInformacionNombre: archivoInformacion?.name ?? archivoInformacionNombre,
         requisitos: requisitos,
         docenteIds: selectedDocenteIds,
+        plantillaIds: [],
       };
 
       await api.updateConvocatoria(convId, payload);

@@ -93,7 +93,7 @@ export default function ConfirmarEliminacionModal({
                     Atención: Esta tarea cuenta con {totalEntregas} entrega(s) de estudiantes.
                   </p>
                   <p className="leading-relaxed">
-                    Si continúa, se eliminarán de forma irreversible todos los archivos enviados, calificaciones, rúbricas y el historial de versiones.
+                    Si continua, se eliminaran de forma irreversible todos los archivos enviados, calificaciones y el historial de versiones.
                   </p>
                 </div>
               </div>

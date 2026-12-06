@@ -247,43 +247,7 @@ export default function TareaDetalleView({
           )}
         </div>
 
-        {/* Rúbrica de evaluación pedagógica si aplica */}
-        {tarea.rubrica && tarea.rubrica.length > 0 && (
-          <div className="pt-3 border-t border-line-soft space-y-2">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-ink flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-accent" /> Rúbrica de Evaluación ({tarea.rubrica.length} criterios)
-              </h4>
-              <span className="text-[11px] font-semibold text-accent">
-                Total: {tarea.rubrica.reduce((acc, c) => acc + (c.puntajeMaximo || 0), 0)} pts
-              </span>
-            </div>
-            <div className="border border-line rounded-xl overflow-hidden bg-paper">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-paper-sunken border-b border-line text-[10px] text-ink-faint uppercase font-bold">
-                  <tr>
-                    <th className="py-2.5 px-3.5">Criterio</th>
-                    <th className="py-2.5 px-3.5">Descripción u Orientaciones</th>
-                    <th className="py-2.5 px-3.5 text-right">Puntaje Máximo</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line text-ink">
-                  {tarea.rubrica.map((crit) => (
-                    <tr key={crit.id || crit.orden} className="hover:bg-paper-sunken/40">
-                      <td className="py-2.5 px-3.5 font-bold text-ink">{crit.nombre}</td>
-                      <td className="py-2.5 px-3.5 text-ink-soft text-[11px] leading-relaxed">
-                        {crit.descripcion || <span className="text-ink-faint italic">-</span>}
-                      </td>
-                      <td className="py-2.5 px-3.5 text-right font-bold text-accent whitespace-nowrap">
-                        {crit.puntajeMaximo} pts
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+
       </div>
 
       {/* Sumario de Calificaciones para Docentes / Jurados */}
@@ -446,16 +410,6 @@ export default function TareaDetalleView({
                   <span className="font-semibold text-emerald-700 dark:text-emerald-300 block">
                     Calificado ({miEntrega.calificacion} / {tarea.puntajeMaximo} pts)
                   </span>
-                  {miEntrega.puntajesCriterios && miEntrega.puntajesCriterios.length > 0 && (
-                    <div className="pt-1 border-t border-line space-y-1">
-                      {miEntrega.puntajesCriterios.map((pc) => (
-                        <div key={pc.criterioId} className="flex items-center justify-between text-[11px] text-ink-soft">
-                          <span>• {pc.nombre}:</span>
-                          <strong className="text-ink">{pc.puntaje} / {pc.puntajeMaximo} pts</strong>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
               ) : (
                 "Sin calificar"

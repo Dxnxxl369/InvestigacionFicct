@@ -1,4 +1,4 @@
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api";
+﻿export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api";
 
 export interface User {
   id: number;
@@ -11,7 +11,6 @@ export interface User {
   estado: "ACTIVO" | "SUSPENDIDO";
   fotoPerfil?: string;
   descripcion?: string;
-  ocultarCursos?: boolean;
   createdAt?: string;
 }
 
@@ -30,7 +29,6 @@ export interface AuthResponse {
   estado: "ACTIVO" | "SUSPENDIDO";
   fotoPerfil?: string;
   descripcion?: string;
-  ocultarCursos?: boolean;
 }
 
 export interface RequisitoDTO {
@@ -61,7 +59,7 @@ export interface Convocatoria {
   requisitos?: RequisitoDTO[];
   createdAt?: string;
   updatedAt?: string;
-  // Métricas y asignaciones
+  // MÃ©tricas y asignaciones
   docenteIds?: number[];
   juradoIds?: number[];
   docentesEncargados?: string[];
@@ -86,6 +84,7 @@ export interface ConvocatoriaRequest {
   archivoInformacionUrl?: string;
   archivoInformacionNombre?: string;
   requisitos?: string[];
+  plantillaIds: number[];
   docenteIds?: number[];
   juradoIds?: number[];
 }
@@ -247,7 +246,6 @@ export const authAPI = {
   async updateProfile(data: {
     fotoPerfil?: string;
     descripcion?: string;
-    ocultarCursos?: boolean;
     registroUniversitario?: string;
     celular?: string;
   }): Promise<User> {
@@ -466,10 +464,10 @@ export const convocatoriasAPI = {
         return await res.json();
       }
     } catch {
-      // Fallback a lógica resiliente
+      // Fallback a lÃ³gica resiliente
     }
 
-    // Fallback: Si el endpoint aún no está listo o responde 400
+    // Fallback: Si el endpoint aÃºn no estÃ¡ listo o responde 400
     try {
       const savedUserStr = typeof window !== "undefined" ? localStorage.getItem("auth_user") : null;
       const currentUser: User | null = savedUserStr ? JSON.parse(savedUserStr) : null;
@@ -727,133 +725,6 @@ export const permisosAPI = {
   },
 };
 
-// 6. Documentos Colaborativos API (Sprint 2)
-export type TipoPermisoDoc = "LECTURA" | "EDICION" | "ADMINISTRACION";
-
-export interface DocumentoColaboradorDTO {
-  id: number;
-  usuarioId: number;
-  usuarioNombre: string;
-  usuarioEmail: string;
-  permiso: TipoPermisoDoc;
-  fechaAsignacion: string;
-}
-
-export interface DocumentoDTO {
-  id: number;
-  titulo: string;
-  descripcion?: string;
-  categoria: string;
-  contenido: string;
-  estado: "BORRADOR" | "EN_REVISION" | "APROBADO" | "FINALIZADO";
-  autorId: number;
-  autorNombre: string;
-  autorEmail: string;
-  convocatoriaId?: number;
-  convocatoriaTitulo?: string;
-  miPermiso: "OWNER" | "ADMINISTRACION" | "EDICION" | "LECTURA";
-  colaboradores: DocumentoColaboradorDTO[];
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export interface DocumentoRequest {
-  titulo: string;
-  descripcion?: string;
-  categoria?: string;
-  contenido?: string;
-  convocatoriaId?: number;
-}
-
-export interface DocumentoVersionDTO {
-  id: number;
-  documentoId: number;
-  titulo: string;
-  contenido: string;
-  usuarioId: number;
-  usuarioNombre: string;
-  createdAt?: string;
-}
-
-export interface ColaboradorRequest {
-  email: string;
-  permiso: TipoPermisoDoc;
-}
-
-export const documentosAPI = {
-  async getAll(): Promise<DocumentoDTO[]> {
-    const res = await fetch(`${API_BASE_URL}/documentos`, {
-      headers: { ...getAuthHeader() },
-    });
-    return handleResponse<DocumentoDTO[]>(res);
-  },
-
-  async getById(id: number): Promise<DocumentoDTO> {
-    const res = await fetch(`${API_BASE_URL}/documentos/${id}`, {
-      headers: { ...getAuthHeader() },
-    });
-    return handleResponse<DocumentoDTO>(res);
-  },
-
-  async create(data: DocumentoRequest): Promise<DocumentoDTO> {
-    const res = await fetch(`${API_BASE_URL}/documentos`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...getAuthHeader() },
-      body: JSON.stringify(data),
-    });
-    return handleResponse<DocumentoDTO>(res);
-  },
-
-  async update(id: number, data: DocumentoRequest): Promise<DocumentoDTO> {
-    const res = await fetch(`${API_BASE_URL}/documentos/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", ...getAuthHeader() },
-      body: JSON.stringify(data),
-    });
-    return handleResponse<DocumentoDTO>(res);
-  },
-
-  async delete(id: number): Promise<{ mensaje: string }> {
-    const res = await fetch(`${API_BASE_URL}/documentos/${id}`, {
-      method: "DELETE",
-      headers: { ...getAuthHeader() },
-    });
-    return handleResponse<{ mensaje: string }>(res);
-  },
-
-  async assignColaborador(id: number, data: ColaboradorRequest): Promise<DocumentoDTO> {
-    const res = await fetch(`${API_BASE_URL}/documentos/${id}/colaboradores`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...getAuthHeader() },
-      body: JSON.stringify(data),
-    });
-    return handleResponse<DocumentoDTO>(res);
-  },
-
-  async removeColaborador(id: number, colabId: number): Promise<DocumentoDTO> {
-    const res = await fetch(`${API_BASE_URL}/documentos/${id}/colaboradores/${colabId}`, {
-      method: "DELETE",
-      headers: { ...getAuthHeader() },
-    });
-    return handleResponse<DocumentoDTO>(res);
-  },
-
-  async getVersiones(id: number): Promise<DocumentoVersionDTO[]> {
-    const res = await fetch(`${API_BASE_URL}/documentos/${id}/versiones`, {
-      headers: { ...getAuthHeader() },
-    });
-    return handleResponse<DocumentoVersionDTO[]>(res);
-  },
-
-  async restaurarVersion(id: number, versionId: number): Promise<DocumentoDTO> {
-    const res = await fetch(`${API_BASE_URL}/documentos/${id}/versiones/${versionId}/restaurar`, {
-      method: "POST",
-      headers: { ...getAuthHeader() },
-    });
-    return handleResponse<DocumentoDTO>(res);
-  },
-};
-
 // 7. Cursos y Aulas Virtuales API (tipo Moodle - Sprint 2)
 export interface CursoDTO {
   id: number;
@@ -935,35 +806,7 @@ export const cursosAPI = {
   },
 };
 
-// 8. Tareas y Entregas Académicas API (tipo Moodle - Sprint 2)
-
-// --- Rúbrica ---
-export interface CriterioDTO {
-  id: number;
-  nombre: string;
-  descripcion?: string;
-  puntajeMaximo: number;
-  orden: number;
-}
-
-export interface CriterioRequest {
-  id?: number;
-  nombre: string;
-  descripcion?: string;
-  puntajeMaximo: number;
-}
-
-export interface PuntajeCriterioDTO {
-  criterioId: number;
-  nombre: string;
-  puntaje: number;
-  puntajeMaximo: number;
-}
-
-export interface PuntajeCriterioRequest {
-  criterioId: number;
-  puntaje: number;
-}
+// 8. Tareas y Entregas AcadÃ©micas API (tipo Moodle - Sprint 2)
 
 // --- Notificaciones ---
 export interface NotificacionDTO {
@@ -1038,8 +881,6 @@ export interface EntregaTareaDTO {
   estudianteId: number;
   estudianteNombre: string;
   estudianteEmail: string;
-  documentoId?: number;
-  documentoTitulo?: string;
   nombreArchivo?: string;
   archivoUrl?: string;
   comentarioEstudiante?: string;
@@ -1061,7 +902,6 @@ export interface EntregaTareaDTO {
   conRetraso?: boolean;
   intentos?: number;
   puntajeMaximoTarea?: number;
-  puntajesCriterios?: PuntajeCriterioDTO[];
 }
 
 export interface AnalisisIaEntregaDTO {
@@ -1074,7 +914,7 @@ export interface AnalisisIaEntregaDTO {
   analizadoEn: string;
 }
 
-// --- TareaDTO con rubrica y miEstado ---
+// --- TareaDTO y estado personal ---
 export interface AdjuntoTareaDTO {
   nombre: string;
   ruta: string;
@@ -1116,7 +956,6 @@ export interface TareaDTO {
   actividadGrupoId?: number;
   actividadGrupoTitulo?: string;
   // Mejoras
-  rubrica?: CriterioDTO[];
   miEstado?: "PENDIENTE" | "ENTREGADO" | "ENTREGADO_CON_RETRASO" | "CALIFICADO" | "VENCIDA" | "NO_DISPONIBLE";
 }
 
@@ -1138,12 +977,9 @@ export interface TareaRequest {
   visibleJurados?: boolean;
   publicarEnBiblioteca?: boolean;
   actividadGrupoId?: number;
-  // Mejoras: null = no tocar; [] = borrar; lista = reemplazar
-  rubrica?: CriterioRequest[] | null;
 }
 
 export interface EntregaRequest {
-  documentoId?: number;
   nombreArchivo?: string;
   archivoUrl?: string;
   comentarioEstudiante?: string;
@@ -1154,8 +990,6 @@ export interface EntregaRequest {
 export interface CalificarEntregaRequest {
   calificacion?: number;
   retroalimentacion?: string;
-  // Mejoras: calificación por rúbrica criterio a criterio
-  puntajesCriterios?: PuntajeCriterioRequest[];
 }
 
 export interface ResponderLoteRequest {
@@ -1394,7 +1228,7 @@ export const modulosAPI = {
   },
 };
 
-// Subida de archivos / imágenes / documentos
+// Subida de archivos / imÃ¡genes / documentos
 export interface PlantillaActividadDTO {
   id?: number;
   titulo: string;
@@ -1409,7 +1243,6 @@ export interface PlantillaActividadDTO {
   fechaLimite?: string | null;
   habilitada?: boolean;
   adjuntos?: { nombre: string; ruta: string; tamanoBytes?: number }[];
-  rubrica?: { nombre: string; descripcion?: string; puntajeMaximo: number }[];
 }
 
 export interface PlantillaDTO {
@@ -1419,19 +1252,9 @@ export interface PlantillaDTO {
   actividades: PlantillaActividadDTO[];
 }
 
-export type TipoConvocatoriaPlantilla = "FERIA" | "HACKATHON" | "CONCURSO" | "INVESTIGACION";
-
-export interface ConfiguracionTipoPlantilla {
-  tipo: TipoConvocatoriaPlantilla;
-  plantillaIds: number[];
-}
-
 export const plantillasAPI = {
   async listar(): Promise<PlantillaDTO[]> {
     return handleResponse<PlantillaDTO[]>(await fetch(`${API_BASE_URL}/plantillas`, { headers: getAuthHeader() }));
-  },
-  async tipos(): Promise<ConfiguracionTipoPlantilla[]> {
-    return handleResponse<ConfiguracionTipoPlantilla[]>(await fetch(`${API_BASE_URL}/plantillas/tipos`, { headers: getAuthHeader() }));
   },
   async crear(data: PlantillaDTO): Promise<PlantillaDTO> {
     return handleResponse<PlantillaDTO>(await fetch(`${API_BASE_URL}/plantillas`, {
@@ -1446,11 +1269,6 @@ export const plantillasAPI = {
   async eliminar(id: number): Promise<{ message: string }> {
     return handleResponse<{ message: string }>(await fetch(`${API_BASE_URL}/plantillas/${id}`, {
       method: "DELETE", headers: getAuthHeader(),
-    }));
-  },
-  async configurarTipo(tipo: TipoConvocatoriaPlantilla, plantillaIds: number[]): Promise<ConfiguracionTipoPlantilla> {
-    return handleResponse<ConfiguracionTipoPlantilla>(await fetch(`${API_BASE_URL}/plantillas/tipos/${tipo}`, {
-      method: "PUT", headers: { "Content-Type": "application/json", ...getAuthHeader() }, body: JSON.stringify({ plantillaIds }),
     }));
   },
 };
@@ -1559,7 +1377,7 @@ export function getMediaUrl(url?: string): string {
 export const resolveFileUrl = getMediaUrl;
 
 // ==========================================
-// 12. GRUPOS Y SELECCIÓN DE EQUIPOS (Moodle Style)
+// 12. GRUPOS Y SELECCIÃ“N DE EQUIPOS (Moodle Style)
 // ==========================================
 
 export interface MiembroGrupoDTO {
@@ -1768,7 +1586,7 @@ export const api = {
   updateUserRole: adminUsersAPI.updateRole,
   updateUserStatus: adminUsersAPI.updateStatus,
 
-  // Convocatorias & Áreas
+  // Convocatorias & Ãreas
   getConvocatorias: convocatoriasAPI.getAdminList,
   getMisAreas: convocatoriasAPI.getMisAreas,
   getConvocatoriaById: convocatoriasAPI.getById,
@@ -1798,7 +1616,7 @@ export const api = {
   getTareasConvocatoria: convocatoriasAPI.getTareas,
   createTareaConvocatoria: convocatoriasAPI.createTarea,
 
-  // Módulos
+  // MÃ³dulos
   getModulosConvocatoria: modulosAPI.getPorConvocatoria,
   getModuloById: modulosAPI.getById,
   createModulo: modulosAPI.create,
@@ -1817,17 +1635,6 @@ export const api = {
   getPermisosMiRol: permisosAPI.getMiRol,
   getPermisosPorRol: permisosAPI.getPorRol,
   updatePermiso: permisosAPI.actualizar,
-
-  // Documentos
-  getDocumentos: documentosAPI.getAll,
-  getDocumentoById: documentosAPI.getById,
-  createDocumento: documentosAPI.create,
-  updateDocumento: documentosAPI.update,
-  deleteDocumento: documentosAPI.delete,
-  assignColaborador: documentosAPI.assignColaborador,
-  removeColaborador: documentosAPI.removeColaborador,
-  getVersionesDocumento: documentosAPI.getVersiones,
-  restaurarVersionDocumento: documentosAPI.restaurarVersion,
 
   // Cursos (Moodle)
   getCursos: cursosAPI.getAll,
@@ -1868,7 +1675,7 @@ export const api = {
   asignarMiembroGrupo: gruposAPI.asignarMiembro,
   removerMiembroGrupo: gruposAPI.removerMiembro,
 
-  // Actividades de Selección de Grupo (Moodle Style)
+  // Actividades de SelecciÃ³n de Grupo (Moodle Style)
   getActividadesGrupo: actividadesGrupoAPI.getActividades,
   getDetalleActividadGrupo: actividadesGrupoAPI.getDetalle,
   crearActividadGrupo: actividadesGrupoAPI.crearActividad,
@@ -1992,4 +1799,3 @@ export const copilotoAPI = {
 };
 
 export default api;
-

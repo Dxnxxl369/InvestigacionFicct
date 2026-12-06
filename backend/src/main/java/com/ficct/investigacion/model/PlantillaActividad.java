@@ -51,10 +51,6 @@ public class PlantillaActividad {
     @OrderColumn(name = "orden")
     private List<AdjuntoTarea> adjuntos = new ArrayList<>();
 
-    @ElementCollection
-    @CollectionTable(name = "plantilla_actividad_criterios", joinColumns = @JoinColumn(name = "actividad_id"))
-    @OrderColumn(name = "orden")
-    private List<PlantillaCriterio> rubrica = new ArrayList<>();
 
     public Long getId() { return id; }
     public PlantillaDefinicion getPlantilla() { return plantilla; }
@@ -84,5 +80,4 @@ public class PlantillaActividad {
     public Boolean getHabilitada() { return habilitada; }
     public void setHabilitada(Boolean habilitada) { this.habilitada = habilitada; }
     public List<AdjuntoTarea> getAdjuntos() { return adjuntos; }
-    public List<PlantillaCriterio> getRubrica() { return rubrica; }
 }

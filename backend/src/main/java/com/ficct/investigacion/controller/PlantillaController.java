@@ -1,8 +1,6 @@
 package com.ficct.investigacion.controller;
 
-import com.ficct.investigacion.model.TipoConvocatoria;
 import com.ficct.investigacion.service.PlantillaService;
-import com.ficct.investigacion.service.PlantillaService.AsignacionDatos;
 import com.ficct.investigacion.service.PlantillaService.PlantillaDatos;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,9 +20,6 @@ public class PlantillaController {
     @GetMapping
     public ResponseEntity<?> listar() { return ResponseEntity.ok(service.listar()); }
 
-    @GetMapping("/tipos")
-    public ResponseEntity<?> tipos() { return ResponseEntity.ok(service.configuracionTipos()); }
-
     @PostMapping
     public ResponseEntity<?> crear(@RequestBody PlantillaDatos datos) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(datos));
@@ -39,12 +34,6 @@ public class PlantillaController {
     public ResponseEntity<?> eliminar(@PathVariable Long id) {
         service.eliminar(id);
         return ResponseEntity.ok(Map.of("message", "Plantilla eliminada."));
-    }
-
-    @PutMapping("/tipos/{tipo}")
-    public ResponseEntity<?> configurarTipo(@PathVariable TipoConvocatoria tipo,
-                                             @RequestBody AsignacionDatos datos) {
-        return ResponseEntity.ok(service.configurarTipo(tipo, datos));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

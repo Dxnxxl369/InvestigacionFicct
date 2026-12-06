@@ -130,7 +130,6 @@ class ApiService {
     String? celular,
     String? fotoPerfil,
     String? descripcion,
-    bool? ocultarCursos,
   }) async {
     final headers = await _headers();
     final body = <String, dynamic>{};
@@ -138,7 +137,6 @@ class ApiService {
     if (celular != null) body['celular'] = celular;
     if (fotoPerfil != null) body['fotoPerfil'] = fotoPerfil;
     if (descripcion != null) body['descripcion'] = descripcion;
-    if (ocultarCursos != null) body['ocultarCursos'] = ocultarCursos;
 
     final res = await http.put(
       Uri.parse('$baseUrl/auth/me'),
@@ -158,7 +156,6 @@ class ApiService {
       final updated = currentUser.copyWith(
         fotoPerfil: fotoPerfil,
         descripcion: descripcion,
-        ocultarCursos: ocultarCursos,
       );
       await StorageService.saveUser(updated);
       return updated;
@@ -1414,96 +1411,6 @@ class ApiService {
       debugPrint('[ApiService] Error al subir documento: $e');
     }
     return null;
-  }
-
-  // ==========================================
-  // DOCUMENTOS & INVESTIGACIÓN (/api/documentos)
-  // ==========================================
-
-  static Future<List<Map<String, dynamic>>> getDocumentos() async {
-    try {
-      final headers = await _headers();
-      final res = await http.get(
-        Uri.parse('$baseUrl/documentos'),
-        headers: headers,
-      ).timeout(const Duration(seconds: 6));
-
-      if (res.statusCode == 200) {
-        final list = jsonDecode(utf8.decode(res.bodyBytes)) as List<dynamic>;
-        return list.map((e) => e as Map<String, dynamic>).toList();
-      }
-    } catch (e) {
-      debugPrint('[ApiService] Error al listar documentos: $e');
-    }
-    return [];
-  }
-
-  static Future<Map<String, dynamic>?> getDocumento(int id) async {
-    try {
-      final headers = await _headers();
-      final res = await http.get(
-        Uri.parse('$baseUrl/documentos/$id'),
-        headers: headers,
-      ).timeout(const Duration(seconds: 5));
-
-      if (res.statusCode == 200) {
-        return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      }
-    } catch (e) {
-      debugPrint('[ApiService] Error al obtener documento $id: $e');
-    }
-    return null;
-  }
-
-  static Future<Map<String, dynamic>?> crearDocumento(Map<String, dynamic> data) async {
-    try {
-      final headers = await _headers();
-      final res = await http.post(
-        Uri.parse('$baseUrl/documentos'),
-        headers: headers,
-        body: jsonEncode(data),
-      ).timeout(const Duration(seconds: 6));
-
-      if (res.statusCode == 200 || res.statusCode == 201) {
-        return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      }
-    } catch (e) {
-      debugPrint('[ApiService] Error al crear documento: $e');
-    }
-    return null;
-  }
-
-  static Future<Map<String, dynamic>?> actualizarDocumento(int id, Map<String, dynamic> data) async {
-    try {
-      final headers = await _headers();
-      final res = await http.put(
-        Uri.parse('$baseUrl/documentos/$id'),
-        headers: headers,
-        body: jsonEncode(data),
-      ).timeout(const Duration(seconds: 6));
-
-      if (res.statusCode == 200) {
-        return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      }
-    } catch (e) {
-      debugPrint('[ApiService] Error al actualizar documento $id: $e');
-    }
-    return null;
-  }
-
-  static Future<bool> eliminarDocumento(int id) async {
-    try {
-      final headers = await _headers();
-      final res = await http.delete(
-        Uri.parse('$baseUrl/documentos/$id'),
-        headers: headers,
-      ).timeout(const Duration(seconds: 5));
-
-      return res.statusCode == 200;
-    } catch (e) {
-      debugPrint('[ApiService] Error al eliminar documento $id: $e');
-      return false;
-    }
   }
 
   // ==========================================

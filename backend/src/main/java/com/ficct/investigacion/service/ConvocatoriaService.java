@@ -20,20 +20,14 @@ import java.util.stream.Collectors;
 @Service
 public class ConvocatoriaService {
 
-    @Value("${feature.documentos-colaborativos.enabled:false}")
-    private boolean documentosColaborativosHabilitados;
-
     private final ConvocatoriaRepository convocatoriaRepository;
     private final ConvocatoriaParticipanteRepository participanteRepository;
     private final UserRepository userRepository;
     private final RequisitoRepository requisitoRepository;
     private final NotificacionService notificacionService;
-    private final DocumentoRepository documentoRepository;
     private final TareaRepository tareaRepository;
     private final EntregaTareaRepository entregaRepository;
-    private final EntregaPuntajeCriterioRepository puntajeCriterioRepository;
     private final EntregaVersionRepository entregaVersionRepository;
-    private final RubricaCriterioRepository rubricaCriterioRepository;
     private final ActividadGrupoRepository actividadGrupoRepository;
     private final GrupoRepository grupoRepository;
     private final ModuloRepository moduloRepository;
@@ -56,12 +50,9 @@ public class ConvocatoriaService {
                                UserRepository userRepository,
                                RequisitoRepository requisitoRepository,
                                @org.springframework.context.annotation.Lazy NotificacionService notificacionService,
-                               DocumentoRepository documentoRepository,
                                TareaRepository tareaRepository,
                                EntregaTareaRepository entregaRepository,
-                               EntregaPuntajeCriterioRepository puntajeCriterioRepository,
                                EntregaVersionRepository entregaVersionRepository,
-                               RubricaCriterioRepository rubricaCriterioRepository,
                                ActividadGrupoRepository actividadGrupoRepository,
                                GrupoRepository grupoRepository,
                                ModuloRepository moduloRepository,
@@ -77,12 +68,9 @@ public class ConvocatoriaService {
         this.userRepository = userRepository;
         this.requisitoRepository = requisitoRepository;
         this.notificacionService = notificacionService;
-        this.documentoRepository = documentoRepository;
         this.tareaRepository = tareaRepository;
         this.entregaRepository = entregaRepository;
-        this.puntajeCriterioRepository = puntajeCriterioRepository;
         this.entregaVersionRepository = entregaVersionRepository;
-        this.rubricaCriterioRepository = rubricaCriterioRepository;
         this.actividadGrupoRepository = actividadGrupoRepository;
         this.grupoRepository = grupoRepository;
         this.moduloRepository = moduloRepository;
@@ -127,7 +115,7 @@ public class ConvocatoriaService {
         }
 
         Convocatoria saved = convocatoriaRepository.save(c);
-        plantillaService.crearParaConvocatoria(saved, creador);
+        plantillaService.crearModulosSeleccionados(saved, creador, request.getPlantillaIds());
 
         // Si el creador tiene rol DOCENTE, registrarlo como docente a cargo del área
         if (creador.getRol() == Rol.DOCENTE) {
@@ -310,31 +298,15 @@ public class ConvocatoriaService {
             );
         }
 
-        // 1. Desvincular documentos asociados
-        if (documentosColaborativosHabilitados) {
-            List<Documento> docs = documentoRepository.findByConvocatoriaIdOrderByUpdatedAtDesc(id);
-            if (docs != null) {
-                for (Documento d : docs) {
-                    d.setConvocatoria(null);
-                    documentoRepository.save(d);
-                }
-            }
-        }
-
         // 2. Tareas y entregas
         if (c.getTareas() != null && !c.getTareas().isEmpty()) {
             for (Tarea t : c.getTareas()) {
                 if (t.getEntregas() != null && !t.getEntregas().isEmpty()) {
                     for (EntregaTarea et : t.getEntregas()) {
-                        puntajeCriterioRepository.deleteByEntrega(et);
                         entregaVersionRepository.deleteByEntrega(et);
                     }
                     entregaRepository.deleteAll(t.getEntregas());
                     t.getEntregas().clear();
-                }
-                if (t.getRubrica() != null && !t.getRubrica().isEmpty()) {
-                    rubricaCriterioRepository.deleteByTarea(t);
-                    t.getRubrica().clear();
                 }
             }
             tareaRepository.deleteAll(c.getTareas());

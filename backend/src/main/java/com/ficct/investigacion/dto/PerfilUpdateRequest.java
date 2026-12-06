@@ -4,17 +4,15 @@ public class PerfilUpdateRequest {
 
     private String fotoPerfil;
     private String descripcion;
-    private Boolean ocultarCursos;
     private String registroUniversitario;
     private String celular;
 
     public PerfilUpdateRequest() {
     }
 
-    public PerfilUpdateRequest(String fotoPerfil, String descripcion, Boolean ocultarCursos) {
+    public PerfilUpdateRequest(String fotoPerfil, String descripcion) {
         this.fotoPerfil = fotoPerfil;
         this.descripcion = descripcion;
-        this.ocultarCursos = ocultarCursos;
     }
 
     public String getFotoPerfil() {
@@ -31,14 +29,6 @@ public class PerfilUpdateRequest {
 
     public void setDescripcion(String descripcion) {
         this.descripcion = descripcion;
-    }
-
-    public Boolean getOcultarCursos() {
-        return ocultarCursos;
-    }
-
-    public void setOcultarCursos(Boolean ocultarCursos) {
-        this.ocultarCursos = ocultarCursos;
     }
 
     public String getRegistroUniversitario() { return registroUniversitario; }

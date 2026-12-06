@@ -155,6 +155,7 @@ class ConvocatoriaServiceTest {
         ConvocatoriaRequest request = new ConvocatoriaRequest(
                 "Hackathon por equipos", "Construcción de prototipos", TipoConvocatoria.HACKATHON,
                 LocalDate.of(2026, 11, 15), "De 2 a 5 integrantes", null, List.of());
+        request.setPlantillaIds(List.of(1L));
         request.setModalidadInscripcion(ModalidadInscripcion.GRUPAL);
         request.setMaxIntegrantesFeria(5);
         when(userRepository.findByEmail(docUser.getEmail())).thenReturn(Optional.of(docUser));
@@ -164,8 +165,7 @@ class ConvocatoriaServiceTest {
 
         assertEquals(ModalidadInscripcion.GRUPAL, result.getModalidadInscripcion());
         assertEquals(5, result.getMaxIntegrantesFeria());
-        verify(plantillaService).crearParaConvocatoria(argThat(c -> c.getTipo() == TipoConvocatoria.HACKATHON
-                && c.getModalidadInscripcion() == ModalidadInscripcion.GRUPAL), eq(docUser));
+        verify(plantillaService).crearModulosSeleccionados(any(Convocatoria.class), eq(docUser), eq(List.of(1L)));
     }
 
     @Test
@@ -174,6 +174,7 @@ class ConvocatoriaServiceTest {
         ConvocatoriaRequest request = new ConvocatoriaRequest(
                 "Feria 2026", "Proyectos", TipoConvocatoria.FERIA,
                 LocalDate.of(2026, 11, 15), "Hasta 5 integrantes", null, List.of());
+        request.setPlantillaIds(List.of(1L));
         when(userRepository.findByEmail(docUser.getEmail())).thenReturn(Optional.of(docUser));
         when(convocatoriaRepository.save(any(Convocatoria.class))).thenAnswer(invocation -> {
             Convocatoria c = invocation.getArgument(0);
@@ -182,7 +183,7 @@ class ConvocatoriaServiceTest {
         });
         convocatoriaService.crearConvocatoria(request, docUser.getEmail());
 
-        verify(plantillaService).crearParaConvocatoria(argThat(c -> c.getTipo() == TipoConvocatoria.FERIA), eq(docUser));
+        verify(plantillaService).crearModulosSeleccionados(any(Convocatoria.class), eq(docUser), eq(List.of(1L)));
     }
 
     @ParameterizedTest
@@ -192,11 +193,12 @@ class ConvocatoriaServiceTest {
         ConvocatoriaRequest request = new ConvocatoriaRequest(
                 "Nueva convocatoria", "Descripción", tipo,
                 LocalDate.of(2026, 11, 15), null, null, List.of());
+        request.setPlantillaIds(List.of(1L));
         when(userRepository.findByEmail(docUser.getEmail())).thenReturn(Optional.of(docUser));
         when(convocatoriaRepository.save(any(Convocatoria.class))).thenAnswer(invocation -> invocation.getArgument(0));
         convocatoriaService.crearConvocatoria(request, docUser.getEmail());
 
-        verify(plantillaService).crearParaConvocatoria(argThat(c -> c.getTipo() == tipo), eq(docUser));
+        verify(plantillaService).crearModulosSeleccionados(any(Convocatoria.class), eq(docUser), eq(List.of(1L)));
     }
 
     @Test

@@ -204,86 +204,6 @@ class CourseCardMoodle extends StatelessWidget {
   }
 }
 
-class MoodleSwitch extends StatelessWidget {
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const MoodleSwitch({
-    super.key,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return InkWell(
-      onTap: () => onChanged(!value),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: value
-              ? (isDark ? const Color(0x33F59E0B) : const Color(0x1DF59E0B))
-              : (isDark ? AppTheme.darkPaperSunken : AppTheme.paperSunken),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: value ? const Color(0x66F59E0B) : (isDark ? AppTheme.darkLine : AppTheme.lineSoft),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: value ? const Color(0x33F59E0B) : (isDark ? AppTheme.darkPaperRaised : AppTheme.paperRaised),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                value ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                size: 20,
-                color: value ? const Color(0xFFD97706) : (isDark ? AppTheme.darkInkSoft : AppTheme.inkSoft),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    value ? 'Cursos Ocultos para Otros' : 'Cursos Visibles Públicamente',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? AppTheme.darkInk : AppTheme.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    value
-                        ? 'Solo tú y administración pueden ver tu lista de cursos'
-                        : 'Visible para todos los integrantes de la facultad',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDark ? AppTheme.darkInkSoft : AppTheme.inkFaint,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Switch(
-              value: value,
-              onChanged: onChanged,
-              activeColor: const Color(0xFFD97706),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 // Modal Moodle para Ficha y Perfil Académico de Participantes
 void showPerfilParticipanteModal(
   BuildContext context, {
@@ -320,7 +240,6 @@ void showPerfilParticipanteModal(
           final fotoUrl = ApiService.resolveFileUrl(foto);
           final bio = perfil?['descripcion'] as String?;
           final esPropioPerfil = (perfil?['esPropioPerfil'] as bool? ?? false) || esMismo;
-          final ocultarCursos = (perfil?['ocultarCursos'] as bool? ?? false) && !esPropioPerfil;
           final cursos = (perfil?['cursos'] as List<dynamic>?) ?? [];
 
           return Padding(
@@ -448,27 +367,6 @@ void showPerfilParticipanteModal(
                               child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accent),
                             ),
                           )
-                        else if (ocultarCursos)
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0x22F59E0B) : const Color(0x15F59E0B),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0x44F59E0B)),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(Icons.lock_rounded, size: 16, color: Color(0xFFD97706)),
-                                SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Este participante ha configurado sus cursos en modo privado.',
-                                    style: TextStyle(fontSize: 11.5, color: Color(0xFFD97706)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
                         else if (cursos.isEmpty)
                           Container(
                             width: double.infinity,
@@ -479,7 +377,7 @@ void showPerfilParticipanteModal(
                             ),
                             child: const Center(
                               child: Text(
-                                'No tiene materias visibles activas actualmente.',
+                                'No tiene cursos o áreas académicas asociadas actualmente.',
                                 style: TextStyle(fontSize: 11.5, color: AppTheme.inkFaint),
                               ),
                             ),

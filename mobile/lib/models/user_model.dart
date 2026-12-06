@@ -9,7 +9,6 @@ class UserModel {
   final String estado;
   final String? fotoPerfil;
   final String? descripcion;
-  final bool ocultarCursos;
 
   UserModel({
     required this.id,
@@ -22,7 +21,6 @@ class UserModel {
     required this.estado,
     this.fotoPerfil,
     this.descripcion,
-    this.ocultarCursos = false,
   });
 
   String get nombreCompleto => '$nombre $apellido';
@@ -40,7 +38,6 @@ class UserModel {
       estado: json['estado'] as String? ?? 'ACTIVO',
       fotoPerfil: json['fotoPerfil'] as String?,
       descripcion: json['descripcion'] as String?,
-      ocultarCursos: json['ocultarCursos'] as bool? ?? false,
     );
   }
 
@@ -56,7 +53,6 @@ class UserModel {
       'estado': estado,
       'fotoPerfil': fotoPerfil,
       'descripcion': descripcion,
-      'ocultarCursos': ocultarCursos,
     };
   }
 
@@ -65,7 +61,6 @@ class UserModel {
     String? celular,
     String? fotoPerfil,
     String? descripcion,
-    bool? ocultarCursos,
   }) {
     return UserModel(
       id: id,
@@ -78,7 +73,6 @@ class UserModel {
       estado: estado,
       fotoPerfil: fotoPerfil ?? this.fotoPerfil,
       descripcion: descripcion ?? this.descripcion,
-      ocultarCursos: ocultarCursos ?? this.ocultarCursos,
     );
   }
 }

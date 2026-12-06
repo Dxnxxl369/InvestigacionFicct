@@ -26,7 +26,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
   late TextEditingController _bioCtrl;
   late TextEditingController _registroCtrl;
   late TextEditingController _celularCtrl;
-  bool _ocultarCursos = false;
   bool _isLoading = false;
   List<ConvocatoriaModel> _misCursos = [];
   bool _isLoadingCursos = true;
@@ -38,7 +37,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
     _bioCtrl = TextEditingController(text: user?.descripcion ?? '');
     _registroCtrl = TextEditingController(text: user?.registroUniversitario ?? '');
     _celularCtrl = TextEditingController(text: user?.celular ?? '');
-    _ocultarCursos = user?.ocultarCursos ?? false;
     _loadCursos();
   }
 
@@ -58,7 +56,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
       registroUniversitario: _registroCtrl.text.trim(),
       celular: _celularCtrl.text.trim(),
       descripcion: _bioCtrl.text.trim(),
-      ocultarCursos: _ocultarCursos,
     );
     if (mounted) {
       setState(() => _isLoading = false);
@@ -152,49 +149,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Control de Privacidad Moodle (Heurística de Privacidad Moodle)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Privacidad de Cursos (Moodle)',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? AppTheme.darkInk : AppTheme.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Controla si otros estudiantes o participantes pueden ver las áreas académicas en las que estás inscrito.',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: isDark ? AppTheme.darkInkSoft : AppTheme.inkSoft,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    MoodleSwitch(
-                      value: _ocultarCursos,
-                      onChanged: (val) {
-                        setState(() => _ocultarCursos = val);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(val
-                                ? 'Privacidad: Cursos ocultos para otros'
-                                : 'Privacidad: Cursos visibles para todos'),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-
             // Sección Moodle: Mis Cursos Visibles
             Card(
               child: Padding(
@@ -234,43 +188,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-
-                    // Banner de estado de visibilidad
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: _ocultarCursos
-                            ? (isDark ? const Color(0x22F59E0B) : const Color(0x15F59E0B))
-                            : (isDark ? const Color(0x2210B981) : const Color(0x1510B981)),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: _ocultarCursos ? const Color(0x44F59E0B) : const Color(0x4410B981),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _ocultarCursos ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                            size: 16,
-                            color: _ocultarCursos ? const Color(0xFFD97706) : const Color(0xFF10B981),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _ocultarCursos
-                                  ? 'Modo privado: Cursos ocultos para otros integrantes de la facultad.'
-                                  : 'Cursos visibles públicamente en tu ficha académica para la comunidad.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: _ocultarCursos ? const Color(0xFFD97706) : const Color(0xFF10B981),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
 
                     if (_isLoadingCursos)
                       const Center(

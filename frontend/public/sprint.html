@@ -294,7 +294,7 @@
         <!-- Objetivo del Producto -->
         <h3 class="h3-title" id="s0-objetivo">Objetivo del Producto</h3>
         <p style="font-size:13px; color:var(--ink-soft); line-height:1.6; margin-bottom:12px;">
-          Desarrollar una plataforma integral de gestión de la investigación estudiantil para la Unidad de Investigación de la FICCT - UAGRM, que centralice la administración de convocatorias (ferias, hackathones, concursos e investigación), la postulación y seguimiento de proyectos estudiantiles, la documentación académica colaborativa en tiempo real mediante WebSockets, la asistencia inteligente mediante chatbot, el análisis preventivo de contenido asistido por IA (RoBERTa), la evaluación formal por jurados y la certificación verificable con tecnología blockchain.
+          Desarrollar una plataforma integral de gestión de la investigación estudiantil para la Unidad de Investigación de la FICCT - UAGRM, que centralice la administración de convocatorias (ferias, hackathones, concursos e investigación), la postulación y seguimiento de proyectos estudiantiles, la asistencia inteligente mediante chatbot, el análisis preventivo de contenido asistido por IA (RoBERTa), la evaluación formal por jurados y la certificación verificable con tecnología blockchain.
         </p>
         <p style="font-size:13px; color:var(--ink-soft); line-height:1.6; margin-bottom:16px;">
           El sistema busca ordenar y transparentar todo el ciclo de investigación formativa de la facultad, eliminando la dispersión física o documental, facilitando el acompañamiento docente y dotando de inalterabilidad y prestigio a los reconocimientos académicos otorgados.
@@ -330,7 +330,6 @@
         <p style="font-size:13px; font-weight:600; color:var(--accent-dark); margin:10px 0 4px;">Módulos para Sprints Posteriores (S2 y S3)</p>
         <ul class="bullet-list">
           <li><strong>Proyectos e Inscripciones:</strong> Postulación individual o en equipo de proyectos de investigación.</li>
-          <li><strong>Documentación Colaborativa en Tiempo Real:</strong> Editor concurrente con WebSockets (STOMP), presencia en vivo y permisos granulares (Personal, Grupo, Grupo+Docente).</li>
           <li><strong>Asistente Virtual (Chatbot):</strong> Agente IA con capacidad de acción (crear convocatorias guiadas) y navegación a rutas del sistema.</li>
           <li><strong>Detector de Contenido IA:</strong> Servicio clasificador NLP (RoBERTa) para estimar porcentaje de probabilidad de texto generado por IA y resaltar fragmentos.</li>
           <li><strong>Supervisión Docente y Evaluación por Jurados:</strong> Observaciones de tutores y rúbricas estructuradas de veredicto.</li>
@@ -410,11 +409,6 @@
               <td><strong>Base de Datos</strong></td>
               <td>PostgreSQL 15+</td>
               <td>Almacenamiento relacional principal en PostgreSQL, con credenciales gestionadas fuera del sitio público.</td>
-            </tr>
-            <tr>
-              <td><strong>Mensajería Tiempo Real</strong></td>
-              <td>Spring WebSocket + STOMP</td>
-              <td>Infraestructura de WebSockets para colaboración y presencia en tiempo real (Sprint 2).</td>
             </tr>
             <tr>
               <td><strong>Control de Versiones</strong></td>
@@ -631,18 +625,6 @@
               <td><span class="tag tag-high">Alta</span></td>
             </tr>
             <tr>
-              <td><span class="code-badge">HU-09</span></td>
-              <td>Documento colaborativo en tiempo real (Sprint 2)</td>
-              <td>Como estudiante o tutor, quiero redactar documentos de avance con edición concurrente vía WebSockets y presencia en vivo para trabajar en equipo.</td>
-              <td><span class="tag tag-high">Alta</span></td>
-            </tr>
-            <tr>
-              <td><span class="code-badge">HU-10</span></td>
-              <td>Permisos granulares por documento (Sprint 2)</td>
-              <td>Como autor, quiero fijar el nivel de acceso (Personal, Solo Grupo, Grupo+Docente) para controlar quién lee o comenta mi investigación.</td>
-              <td><span class="tag tag-high">Alta</span></td>
-            </tr>
-            <tr>
               <td><span class="code-badge">HU-11</span></td>
               <td>Asistente Virtual para crear convocatorias (Sprint 2)</td>
               <td>Como docente evaluador, quiero pedirle por chat al chatbot que cree una convocatoria para agilizar su publicación en lenguaje natural.</td>
@@ -700,7 +682,7 @@
       <section class="section-card">
         <h2 class="h2-title">SPRINT 1</h2>
         <p class="section-intro">
-          <strong>Alcance Realista y Fundacional:</strong> Para el Sprint 1 se aborda el núcleo operativo del sistema: creación y registro de usuarios, autenticación segura mediante JWT, gestión administrativa de roles, creación y publicación de convocatorias, y el portal público de difusión de actividades. Los módulos de mayor complejidad técnica (Documentación Colaborativa WebSockets, Chatbot Asistente y Detector IA) se programan para el Sprint 2.
+          <strong>Alcance Realista y Fundacional:</strong> Para el Sprint 1 se aborda el núcleo operativo del sistema: creación y registro de usuarios, autenticación segura mediante JWT, gestión administrativa de roles, creación y publicación de convocatorias, y el portal público de difusión de actividades. Los módulos de mayor complejidad técnica (Chatbot Asistente y Detector IA) se programan para el Sprint 2.
         </p>
 
         <!-- Sprint Planning (Tabla 40 de pianito.docx) -->
@@ -1357,7 +1339,6 @@
             <tr>
               <td colspan="2">
                 Para el <strong>Sprint 2</strong> se integrará el componente colaborativo y la primera fase de Inteligencia Artificial:
-                1) <strong>Documentación Colaborativa en Tiempo Real</strong> mediante WebSockets (STOMP) con presencia activa y permisos por documento;<br/>
                 2) <strong>Asistente Virtual (Chatbot)</strong> con doble capacidad: acción (crear convocatorias en lenguaje natural) y navegación a rutas;<br/>
                 3) <strong>Detector de Contenido IA</strong> (microservicio con clasificador RoBERTa para evaluación de textos).
               </td>
@@ -1416,7 +1397,6 @@
             <tr>
               <td><strong>¿Qué debemos cambiar para mejorar en el Sprint 2?</strong></td>
               <td>
-                1. <strong>Definir contratos de WebSocket anticipadamente:</strong> Documentar los tópicos STOMP (<code>/topic/document/{id}</code>) antes de programar el cliente colaborativo.<br/>
                 2. <strong>Preparar el microservicio de IA con antelación:</strong> Probar el modelo RoBERTa y los prompts del asistente en un script de prueba de FastAPI antes de conectarlo al frontend.<br/>
                 3. <strong>Mantener Dailies de 10 minutos al inicio de cada jornada</strong> para detectar a tiempo cualquier bloqueo técnico.
               </td>
@@ -1734,7 +1714,7 @@
             <span class="tag tag-high" style="margin-bottom:8px;">Sprint 2 · 22/09 al 12/10/2026</span>
             <h4 style="margin:0 0 6px; font-size:15px; font-family:var(--font-serif); color:var(--accent-dark);">Colaboración, Asistente Virtual &amp; Detector IA</h4>
             <p style="font-size:12.5px; color:var(--ink-soft); line-height:1.5; margin:0 0 10px;">
-              • <strong>Documentación Colaborativa:</strong> Editor concurrente vía WebSockets (STOMP) con avatares de presencia, cursores coloreados y permisos (Personal, Grupo, Grupo+Docente).<br/>
+              •
               • <strong>Asistente Virtual (Chatbot):</strong> Agente en lenguaje natural con doble capacidad: acción (crear convocatorias guiadas) y navegación rápida.<br/>
               • <strong>Detector de Contenido IA:</strong> Microservicio RoBERTa para cálculo de porcentaje y resaltado de oraciones sospechosas.<br/>
               • <strong>Inscripción de Proyectos:</strong> Postulación formal individual o en equipo.

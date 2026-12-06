@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
-import { api, ConvocatoriaRequest, UserDTO, getMediaUrl } from "@/lib/api";
+import { api, ConvocatoriaRequest, UserDTO, getMediaUrl, PlantillaDTO, plantillasAPI } from "@/lib/api";
 import {
   Sparkles,
   Calendar,
@@ -92,6 +92,8 @@ export default function NuevaConvocatoriaPage() {
   // Asignación de docentes encargados
   const [availableDocentes, setAvailableDocentes] = useState<UserDTO[]>([]);
   const [selectedDocenteIds, setSelectedDocenteIds] = useState<number[]>([]);
+  const [plantillas, setPlantillas] = useState<PlantillaDTO[]>([]);
+  const [plantillaIds, setPlantillaIds] = useState<number[]>([]);
   const [searchDocente, setSearchDocente] = useState("");
   const [loadingEncargados, setLoadingEncargados] = useState(true);
 
@@ -119,6 +121,12 @@ export default function NuevaConvocatoriaPage() {
     fetchEncargados();
   }, []);
 
+  useEffect(() => {
+    plantillasAPI.listar().then(setPlantillas).catch((err) => {
+      setError(err instanceof Error ? err.message : "No se pudieron cargar las plantillas.");
+    });
+  }, []);
+
   // 2. Restaurar borrador de LocalStorage al iniciar (si existe)
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -135,6 +143,7 @@ export default function NuevaConvocatoriaPage() {
         if (d.cuposMaxEquipo !== undefined) setCuposMaxEquipo(d.cuposMaxEquipo);
         if (d.requisitos && Array.isArray(d.requisitos)) setRequisitos(d.requisitos);
         if (d.selectedDocenteIds && Array.isArray(d.selectedDocenteIds)) setSelectedDocenteIds(d.selectedDocenteIds);
+        if (Array.isArray(d.plantillaIds)) setPlantillaIds(d.plantillaIds);
         if (d.imagenPortada) setImagenPortada(d.imagenPortada);
         if (d.imagenNombre) setImagenNombre(d.imagenNombre);
         if (d.imageMode) setImageMode(d.imageMode);
@@ -162,6 +171,7 @@ export default function NuevaConvocatoriaPage() {
       cuposMaxEquipo,
       requisitos,
       selectedDocenteIds,
+      plantillaIds,
       imagenPortada,
       imagenNombre,
       imageMode,
@@ -183,6 +193,7 @@ export default function NuevaConvocatoriaPage() {
     cuposMaxEquipo,
     requisitos,
     selectedDocenteIds,
+    plantillaIds,
     imagenPortada,
     imagenNombre,
     imageMode,
@@ -203,6 +214,7 @@ export default function NuevaConvocatoriaPage() {
         "Carta de aval del docente guía",
       ]);
       setSelectedDocenteIds([]);
+      setPlantillaIds([]);
       setImagenPortada("");
       setImagenNombre("");
       setImageMode("LOCAL");
@@ -274,6 +286,10 @@ export default function NuevaConvocatoriaPage() {
       setError("La descripción de la convocatoria es obligatoria.");
       return;
     }
+    if (plantillaIds.length === 0) {
+      setError("Selecciona al menos una plantilla para la convocatoria.");
+      return;
+    }
     if (modalidadInscripcion === "GRUPAL" && (cuposMinEquipo < 1 || cuposMaxEquipo < cuposMinEquipo || cuposMaxEquipo > 50)) {
       setError("La inscripción grupal requiere entre 1 y 50 integrantes y un máximo igual o mayor que el mínimo.");
       return;
@@ -315,6 +331,7 @@ export default function NuevaConvocatoriaPage() {
         archivoInformacionNombre: archivoInformacion?.name,
         requisitos: requisitos,
         docenteIds: selectedDocenteIds,
+        plantillaIds,
       };
 
       const creada = await api.createConvocatoria(payload);
@@ -568,6 +585,21 @@ export default function NuevaConvocatoriaPage() {
                     })}
                   </div>
                 </div>
+
+                <section className="rounded-xl border border-line bg-paper p-4">
+                  <h2 className="text-sm font-bold text-ink">Plantillas de tareas <span className="text-danger">*</span></h2>
+                  <p className="mt-1 mb-3 text-xs text-ink-soft">Selecciona las plantillas cuyos módulos y tareas se copiarán a esta convocatoria.</p>
+                  {plantillas.length === 0 ? <p className="text-sm text-ink-soft">No hay plantillas disponibles.</p> : (
+                    <div className="grid gap-2 sm:grid-cols-2">{plantillas.map((plantilla) => {
+                      const id = plantilla.id!;
+                      const seleccionada = plantillaIds.includes(id);
+                      return <label key={id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${seleccionada ? "border-accent bg-accent/5" : "border-line"}`}>
+                        <input type="checkbox" checked={seleccionada} onChange={() => setPlantillaIds((actuales) => seleccionada ? actuales.filter((x) => x !== id) : [...actuales, id])} />
+                        <span><span className="block text-sm font-semibold">{plantilla.titulo}</span><span className="text-xs text-ink-soft">{plantilla.actividades.length} tareas</span></span>
+                      </label>;
+                    })}</div>
+                  )}
+                </section>
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">

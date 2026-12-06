@@ -62,7 +62,6 @@ export default function SpeedGraderPanel({
 
   const [notaCalificacion, setNotaCalificacion] = useState<number>(tarea.puntajeMaximo || 100);
   const [feedbackDocente, setFeedbackDocente] = useState("");
-  const [puntajesCriteriosInput, setPuntajesCriteriosInput] = useState<Record<number, number>>({});
   const [guardandoNota, setGuardandoNota] = useState(false);
   const [archivoAVisualizar, setArchivoAVisualizar] = useState<{ url: string; nombre?: string } | null>(null);
   const [analisisIaPorEntrega, setAnalisisIaPorEntrega] = useState<Record<number, Record<number, AnalisisIaEntregaDTO>>>({});
@@ -92,14 +91,6 @@ export default function SpeedGraderPanel({
           );
           setFeedbackDocente(primera.retroalimentacion || "");
 
-          if (tarea.rubrica && tarea.rubrica.length > 0) {
-            const initScores: Record<number, number> = {};
-            tarea.rubrica.forEach((c) => {
-              const match = primera.puntajesCriterios?.find((pc: any) => pc.criterioId === c.id);
-              initScores[c.id] = match ? match.puntaje : c.puntajeMaximo;
-            });
-            setPuntajesCriteriosInput(initScores);
-          }
         } else {
           const primerEst = estudiantesAdmitidos[0];
           if (primerEst) {
@@ -131,24 +122,9 @@ export default function SpeedGraderPanel({
       );
       setFeedbackDocente(ent.retroalimentacion || "");
 
-      if (tarea.rubrica && tarea.rubrica.length > 0) {
-        const initScores: Record<number, number> = {};
-        tarea.rubrica.forEach((c) => {
-          const match = ent.puntajesCriterios?.find((pc: any) => pc.criterioId === c.id);
-          initScores[c.id] = match ? match.puntaje : c.puntajeMaximo;
-        });
-        setPuntajesCriteriosInput(initScores);
-      }
     } else {
       setNotaCalificacion(tarea.puntajeMaximo || 100);
       setFeedbackDocente("");
-      if (tarea.rubrica && tarea.rubrica.length > 0) {
-        const initScores: Record<number, number> = {};
-        tarea.rubrica.forEach((c) => {
-          initScores[c.id] = c.puntajeMaximo;
-        });
-        setPuntajesCriteriosInput(initScores);
-      }
     }
   };
 
@@ -201,38 +177,16 @@ export default function SpeedGraderPanel({
       return;
     }
 
-    const tieneRubrica = Boolean(tarea.rubrica && tarea.rubrica.length > 0);
-    let req: CalificarEntregaRequest;
 
-    if (tieneRubrica) {
-      const criterios = tarea.rubrica!;
-      for (const crit of criterios) {
-        const puntaje = puntajesCriteriosInput[crit.id] ?? 0;
-        if (puntaje < 0 || puntaje > crit.puntajeMaximo) {
-          toast(`El puntaje en '${crit.nombre}' debe estar entre 0 y ${crit.puntajeMaximo} pts.`, "error");
-          return;
-        }
-      }
-
-      req = {
-        puntajesCriterios: criterios.map((crit) => ({
-          criterioId: crit.id,
-          puntaje: Number(puntajesCriteriosInput[crit.id] ?? 0),
-        })),
-        retroalimentacion: feedbackDocente.trim() || undefined,
-      };
-    } else {
-      const nota = Number(notaCalificacion);
-      if (isNaN(nota) || nota < 0 || nota > (tarea.puntajeMaximo || 100)) {
-        toast(`La calificación debe estar entre 0 y ${tarea.puntajeMaximo || 100} pts.`, "error");
-        return;
-      }
-
-      req = {
-        calificacion: nota,
-        retroalimentacion: feedbackDocente.trim() || undefined,
-      };
+    const nota = Number(notaCalificacion);
+    if (isNaN(nota) || nota < 0 || nota > (tarea.puntajeMaximo || 100)) {
+      toast(`La calificacion debe estar entre 0 y ${tarea.puntajeMaximo || 100} pts.`, "error");
+      return;
     }
+    const req: CalificarEntregaRequest = {
+      calificacion: nota,
+      retroalimentacion: feedbackDocente.trim() || undefined,
+    };
 
     try {
       setGuardandoNota(true);
@@ -945,7 +899,7 @@ export default function SpeedGraderPanel({
                 <div className="bg-paper border border-line rounded-2xl p-6 shadow-xs space-y-4">
                   <div className="border-b border-line pb-3 flex items-center justify-between">
                     <h3 className="text-sm font-serif font-bold text-ink flex items-center gap-2">
-                      <Award className="w-4 h-4 text-accent" /> Calificación &amp; Rúbrica Pedagógica
+                      <Award className="w-4 h-4 text-accent" /> Calificacion de tarea
                     </h3>
                     {selectedEntregaObj.calificacion !== undefined && selectedEntregaObj.calificacion !== null && (
                       <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
@@ -964,78 +918,19 @@ export default function SpeedGraderPanel({
                       </div>
                     )}
 
-                    {tarea.rubrica && tarea.rubrica.length > 0 ? (
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between pb-1 border-b border-line">
-                          <span className="font-bold text-ink text-xs">
-                            Calificación por Criterios de Rúbrica
-                          </span>
-                          <span className="text-xs font-bold text-accent">
-                            Total: {tarea.rubrica.reduce((acc, c) => acc + (Number(puntajesCriteriosInput[c.id]) || 0), 0)} / {tarea.puntajeMaximo} pts
-                          </span>
-                        </div>
-
-                        <div className="space-y-3">
-                          {tarea.rubrica.map((crit) => {
-                            const val = puntajesCriteriosInput[crit.id] ?? 0;
-                            return (
-                              <div key={crit.id} className="p-3 bg-paper-sunken border border-line rounded-xl space-y-1.5">
-                                <div className="flex items-center justify-between gap-2">
-                                  <div>
-                                    <span className="font-bold text-ink text-xs block">{crit.nombre}</span>
-                                    {crit.descripcion && (
-                                      <p className="text-[11px] text-ink-soft leading-relaxed mt-0.5">{crit.descripcion}</p>
-                                    )}
-                                  </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      max={crit.puntajeMaximo}
-                                      step={0.5}
-                                      value={val}
-                                      onChange={(e) => {
-                                        const num = Number(e.target.value);
-                                        setPuntajesCriteriosInput((prev) => ({
-                                          ...prev,
-                                          [crit.id]: num,
-                                        }));
-                                      }}
-                                      className="w-20 px-2.5 py-1.5 bg-paper border border-line rounded-lg text-ink font-bold text-sm text-center focus:outline-none focus:border-accent"
-                                    />
-                                    <span className="text-[11px] text-ink-faint font-semibold">
-                                      / {crit.puntajeMaximo} pts
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="font-bold text-ink block mb-1">
+                          Calificacion Obtenida (0 a {tarea.puntajeMaximo}) *
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input type="number" min={0} max={tarea.puntajeMaximo} required value={notaCalificacion}
+                            onChange={(e) => setNotaCalificacion(Number(e.target.value))}
+                            className="w-28 px-3 py-2 bg-paper-sunken border border-line rounded-xl text-ink font-bold text-lg text-center focus:outline-none focus:border-accent" />
+                          <span className="text-xs text-ink-faint font-semibold">/ {tarea.puntajeMaximo} puntos</span>
                         </div>
                       </div>
-                    ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="font-bold text-ink block mb-1">
-                            Calificación Obtenida (0 a {tarea.puntajeMaximo}) *
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="number"
-                              min={0}
-                              max={tarea.puntajeMaximo}
-                              required
-                              value={notaCalificacion}
-                              onChange={(e) => setNotaCalificacion(Number(e.target.value))}
-                              className="w-28 px-3 py-2 bg-paper-sunken border border-line rounded-xl text-ink font-bold text-lg text-center focus:outline-none focus:border-accent"
-                            />
-                            <span className="text-xs text-ink-faint font-semibold">
-                              / {tarea.puntajeMaximo} puntos
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                    </div>
 
                     <div>
                       <label className="font-bold text-ink block mb-1">

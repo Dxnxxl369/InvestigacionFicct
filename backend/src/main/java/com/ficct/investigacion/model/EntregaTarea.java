@@ -23,9 +23,6 @@ public class EntregaTarea {
     @JoinColumn(name = "feria_postulacion_id")
     private FeriaPostulacion feriaPostulacion;
 
-    @Transient
-    private Documento documento;
-
     @Column(name = "nombre_archivo", columnDefinition = "TEXT")
     private String nombreArchivo;
 
@@ -73,8 +70,6 @@ public class EntregaTarea {
     @OneToMany(mappedBy = "entrega", cascade = CascadeType.REMOVE)
     private java.util.List<EntregaVersion> versiones = new java.util.ArrayList<>();
 
-    @OneToMany(mappedBy = "entrega", cascade = CascadeType.REMOVE)
-    private java.util.List<EntregaPuntajeCriterio> puntajesCriterios = new java.util.ArrayList<>();
 
     @OneToMany(mappedBy = "entrega", cascade = CascadeType.REMOVE)
     private java.util.List<AnalisisIaEntrega> analisisIa = new java.util.ArrayList<>();
@@ -82,10 +77,9 @@ public class EntregaTarea {
     public EntregaTarea() {
     }
 
-    public EntregaTarea(Tarea tarea, User estudiante, Documento documento, String nombreArchivo, String archivoUrl, String comentarioEstudiante) {
+    public EntregaTarea(Tarea tarea, User estudiante, String nombreArchivo, String archivoUrl, String comentarioEstudiante) {
         this.tarea = tarea;
         this.estudiante = estudiante;
-        this.documento = documento;
         this.nombreArchivo = nombreArchivo;
         this.archivoUrl = archivoUrl;
         this.comentarioEstudiante = comentarioEstudiante;
@@ -123,14 +117,6 @@ public class EntregaTarea {
 
     public void setEstudiante(User estudiante) {
         this.estudiante = estudiante;
-    }
-
-    public Documento getDocumento() {
-        return documento;
-    }
-
-    public void setDocumento(Documento documento) {
-        this.documento = documento;
     }
 
     public String getNombreArchivo() {

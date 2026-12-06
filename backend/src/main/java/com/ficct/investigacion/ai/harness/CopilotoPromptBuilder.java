@@ -40,8 +40,8 @@ public class CopilotoPromptBuilder {
         String contextoPantalla = contextResolver.describirContextoRuta(rutaActual, user);
         String guiaRama = switch (rama) {
             case "AULAS_TAREAS" -> "- Pendientes/aulas -> `consultar_mis_aulas_y_pendientes`.\n- Habilitar/cerrar/fechas tareas -> `gestionar_tarea_modulo`.\n- Marcar o quitar tarea para publicar en Biblioteca al finalizar -> `marcar_tarea_biblioteca`.\n- Quién falta entregar o exportar notas -> `seguimiento_y_notas`.\n- Ir a vista -> `navegar_a`.";
-            case "PLANTILLAS" -> "- Consultar/contar plantillas, sus tareas o qué plantillas tiene asignadas en orden una categoría (Feria/Hackathon/etc.) -> `consultar_plantillas`.\n- Al responder sobre `consultar_plantillas`, respeta fielmente el `orden` (1, 2...), `asignadasEnOrden` vs `noAsignadas`, y NO mezcles tareas de una plantilla con otra.\n- Habilitar/deshabilitar plantilla en tipos (Ferias, Hackathones) o en eventos específicos -> `asignar_plantilla_a_eventos`.\n- Crear/renombrar/eliminar plantilla o agregar/quitar tarea -> `gestionar_plantilla_estructura`.\n- Editar fechas/habilitación de una tarea de plantilla -> `gestionar_plantilla_tarea`.\n- Solo navegar si piden ir a la vista -> `navegar_a`.";
-            case "CONVOCATORIAS" -> "- Crear o actualizar un borrador progresivo de convocatoria por dictado/texto -> `proponer_crear_convocatoria` (pasa SOLO los campos nuevos o modificados; el sistema los fusiona con BORRADOR_CONVOCATORIA_ACTIVO).\n- Consultar/contar ferias, hackathones, concursos o borradores -> `consultar_convocatorias`.\n- Publicar/archivar/estado convocatorias -> `gestionar_convocatoria`.\n- Consultar plantillas -> `consultar_plantillas`.\n- Ir a vista -> `navegar_a`.";
+            case "PLANTILLAS" -> "- Consultar plantillas y sus tareas -> `consultar_plantillas`.\n- Crear/renombrar/eliminar plantilla o agregar/quitar tarea -> `gestionar_plantilla_estructura`.\n- Editar fechas/habilitación de una tarea de plantilla -> `gestionar_plantilla_tarea`.\n- Las plantillas se seleccionan manualmente en el formulario de creación de cada convocatoria; no existe asignación automática por tipo.\n- Solo navegar si piden ir a la vista -> `navegar_a`.";
+            case "CONVOCATORIAS" -> "- Crear o actualizar un borrador progresivo de convocatoria por dictado/texto -> `proponer_crear_convocatoria` (pasa solo los campos nuevos o modificados; el sistema los fusiona con BORRADOR_CONVOCATORIA_ACTIVO).\n- Consultar/contar ferias, hackathones, concursos o borradores -> `consultar_convocatorias`.\n- Publicar/archivar/estado convocatorias -> `gestionar_convocatoria`.\n- Consultar plantillas -> `consultar_plantillas`.\n- Abrir el agente especializado si el usuario lo solicita -> `abrir_agente_convocatorias`.\n- Ir a vista -> `navegar_a`.";
             case "GRUPOS_INSCRIPCIONES" -> "- Grupos/equipos o estudiantes sin grupo -> `gestionar_grupos`.\n- Inscripciones pendientes -> `gestionar_inscripciones`.\n- Ir a vista -> `navegar_a`.";
             case "JURADOS_REPORTES" -> "- Jurados, evaluaciones o resumir PDF -> `jurados_y_resumen_pdf`.\n- Reporte PDF (SOLO si pide reporte/PDF) -> `generar_reporte_pdf`.\n- Exportar notas -> `seguimiento_y_notas`.\n- Pendientes -> `consultar_mis_aulas_y_pendientes`.";
             case "CHARLA" -> "- Responde directo en español cordial (máximo 2 líneas).";
@@ -105,7 +105,8 @@ public class CopilotoPromptBuilder {
                 - Buscar proyectos en Biblioteca -> `buscar_biblioteca`.
                 - Notificaciones -> `gestionar_notificaciones`.
                 - Reporte PDF en el chat -> `generar_reporte_pdf`.
-                - Crear nueva convocatoria -> `abrir_agente_convocatorias`.
+                - Crear un borrador de convocatoria en el chat -> `proponer_crear_convocatoria`.
+                - Abrir el agente especializado de convocatorias -> `abrir_agente_convocatorias`.
                 """.formatted(
                 LocalDate.now(),
                 user.getNombre(),

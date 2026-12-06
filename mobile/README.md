@@ -45,7 +45,7 @@ mobile/
     │   └── storage/
     │       └── local_cache.dart# Persistencia de borrador de entrega (SharedPreferences / Hive)
     ├── models/
-    │   ├── user_model.dart     # Usuario con fotoPerfil, descripcion, ocultarCursos
+    │   ├── user_model.dart     # Modelo de usuario
     │   ├── convocatoria_model.dart
     │   ├── modulo_model.dart
     │   └── tarea_model.dart

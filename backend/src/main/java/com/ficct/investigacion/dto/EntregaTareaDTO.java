@@ -13,8 +13,6 @@ public class EntregaTareaDTO {
     private Long estudianteId;
     private String estudianteNombre;
     private String estudianteEmail;
-    private Long documentoId;
-    private String documentoTitulo;
     private String nombreArchivo;
     private String archivoUrl;
     private String comentarioEstudiante;
@@ -82,22 +80,6 @@ public class EntregaTareaDTO {
 
     public void setEstudianteEmail(String estudianteEmail) {
         this.estudianteEmail = estudianteEmail;
-    }
-
-    public Long getDocumentoId() {
-        return documentoId;
-    }
-
-    public void setDocumentoId(Long documentoId) {
-        this.documentoId = documentoId;
-    }
-
-    public String getDocumentoTitulo() {
-        return documentoTitulo;
-    }
-
-    public void setDocumentoTitulo(String documentoTitulo) {
-        this.documentoTitulo = documentoTitulo;
     }
 
     public String getNombreArchivo() {
@@ -236,11 +218,10 @@ public class EntregaTareaDTO {
         this.companerosEquipo = companerosEquipo;
     }
 
-    // ---- Mejoras: retraso, intentos y puntajes por criterio ----
+    // ---- Mejoras: retraso e intentos ----
     private boolean conRetraso;
     private int intentos = 1;
     private Double puntajeMaximoTarea;
-    private java.util.List<MejorasDTOs.PuntajeDTO> puntajesCriterios = new java.util.ArrayList<>();
 
     public boolean isConRetraso() {
         return conRetraso;
@@ -266,11 +247,4 @@ public class EntregaTareaDTO {
         this.puntajeMaximoTarea = puntajeMaximoTarea;
     }
 
-    public java.util.List<MejorasDTOs.PuntajeDTO> getPuntajesCriterios() {
-        return puntajesCriterios;
-    }
-
-    public void setPuntajesCriterios(java.util.List<MejorasDTOs.PuntajeDTO> puntajesCriterios) {
-        this.puntajesCriterios = puntajesCriterios;
-    }
 }

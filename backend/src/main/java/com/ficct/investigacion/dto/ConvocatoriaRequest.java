@@ -31,6 +31,7 @@ public class ConvocatoriaRequest {
     private String archivoInformacionNombre;
 
     private List<String> requisitos = new ArrayList<>();
+    private List<Long> plantillaIds = new ArrayList<>();
 
     // Los docentes se asignan desde este formulario; juradoIds se conserva
     // para compatibilidad de clientes antiguos, pero se gestiona en Jurados.
@@ -126,6 +127,10 @@ public class ConvocatoriaRequest {
     public void setRequisitos(List<String> requisitos) {
         this.requisitos = requisitos;
     }
+
+    public List<Long> getPlantillaIds() { return plantillaIds; }
+
+    public void setPlantillaIds(List<Long> plantillaIds) { this.plantillaIds = plantillaIds; }
 
     public List<Long> getDocenteIds() {
         return docenteIds;

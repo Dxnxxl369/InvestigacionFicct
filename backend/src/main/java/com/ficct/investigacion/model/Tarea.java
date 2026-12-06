@@ -80,19 +80,9 @@ public class Tarea {
     @JoinColumn(name = "creador_id")
     private User creador;
 
-    // El modulo colaborativo esta desactivado y sus columnas se retiraron de la BD.
-    @Transient
-    private boolean documentoColaborativoHabilitado = false;
-
-    @Transient
-    private Documento documentoColaborativo;
-
     @OneToMany(mappedBy = "tarea", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<EntregaTarea> entregas = new ArrayList<>();
 
-    @OneToMany(mappedBy = "tarea", cascade = CascadeType.ALL, orphanRemoval = true)
-    @OrderBy("orden ASC")
-    private List<RubricaCriterio> rubrica = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -271,29 +261,6 @@ public class Tarea {
         this.creador = creador;
     }
 
-    public boolean isDocumentoColaborativoHabilitado() {
-        return documentoColaborativoHabilitado;
-    }
-
-    public void setDocumentoColaborativoHabilitado(boolean documentoColaborativoHabilitado) {
-        this.documentoColaborativoHabilitado = documentoColaborativoHabilitado;
-    }
-
-    public Documento getDocumentoColaborativo() {
-        return documentoColaborativo;
-    }
-
-    public void setDocumentoColaborativo(Documento documentoColaborativo) {
-        this.documentoColaborativo = documentoColaborativo;
-    }
-
-    public List<RubricaCriterio> getRubrica() {
-        return rubrica;
-    }
-
-    public void setRubrica(List<RubricaCriterio> rubrica) {
-        this.rubrica = rubrica;
-    }
 
     public List<EntregaTarea> getEntregas() {
         return entregas;

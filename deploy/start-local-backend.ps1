@@ -19,6 +19,9 @@ if (-not (Test-Path -LiteralPath $secretPath)) {
 
 $env:JWT_SECRET = [System.IO.File]::ReadAllText($secretPath).Trim()
 $env:APP_UPLOAD_DIR = Join-Path $projectRoot 'uploads'
+if (-not $env:LOCAL_AI_URL) {
+    $env:LOCAL_AI_URL = 'http://127.0.0.1:11434'
+}
 try {
     Push-Location $backendPath
     try { & mvn.cmd spring-boot:run } finally { Pop-Location }

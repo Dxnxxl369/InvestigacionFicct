@@ -1,5 +1,5 @@
-import React from "react";
-import { BookOpen, Lock } from "lucide-react";
+﻿import React from "react";
+import { BookOpen } from "lucide-react";
 
 interface PerfilUsuarioModalProps {
   usuarioId: number | null;
@@ -26,7 +26,7 @@ export default function PerfilUsuarioModal({
             onClick={onClose}
             className="text-ink-faint hover:text-ink text-sm cursor-pointer"
           >
-            ✕
+            âœ•
           </button>
         </div>
 
@@ -52,7 +52,7 @@ export default function PerfilUsuarioModal({
                   </span>
                   {perfilData.departamento && (
                     <span className="text-[11px] text-ink-faint">
-                      • {perfilData.departamento}
+                      â€¢ {perfilData.departamento}
                     </span>
                   )}
                 </div>
@@ -61,7 +61,7 @@ export default function PerfilUsuarioModal({
 
             {perfilData.biografia && (
               <div className="space-y-1">
-                <b className="text-ink font-semibold">Biografía / Presentación:</b>
+                <b className="text-ink font-semibold">BiografÃ­a / PresentaciÃ³n:</b>
                 <p className="text-ink-soft bg-paper-sunken/30 border border-line rounded-lg p-3 leading-relaxed">
                   {perfilData.biografia}
                 </p>
@@ -71,22 +71,10 @@ export default function PerfilUsuarioModal({
             <div className="space-y-2 pt-2 border-t border-line">
               <div className="flex items-center justify-between">
                 <b className="text-ink font-semibold flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-accent" /> Áreas y Convocatorias Académicas
-                </b>
-                {perfilData.esPropioPerfil && perfilData.ocultarCursos && (
-                  <span className="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-                    Visible solo para ti (Privado al público)
-                  </span>
-                )}
-              </div>
+                  <BookOpen className="w-4 h-4 text-accent" /> Ãreas y Convocatorias AcadÃ©micas
+                </b>              </div>
 
-              {perfilData.ocultarCursos && !perfilData.esPropioPerfil ? (
-                <div className="bg-paper-sunken/50 border border-line rounded-xl p-4 text-center text-ink-soft space-y-1">
-                  <Lock className="w-4 h-4 text-ink-faint mx-auto" />
-                  <p className="font-medium text-ink">Cursos en modo privado</p>
-                  <p className="text-[11px]">El usuario configuró su privacidad para no exhibir públicamente sus cursos.</p>
-                </div>
-              ) : perfilData.cursos && perfilData.cursos.length > 0 ? (
+              {perfilData.cursos && perfilData.cursos.length > 0 ? (
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {perfilData.cursos.map((c: any) => (
                     <div
@@ -96,7 +84,7 @@ export default function PerfilUsuarioModal({
                       <div className="space-y-0.5">
                         <b className="text-ink block text-xs">{c.titulo}</b>
                         <span className="text-[10px] text-ink-faint block">
-                          {c.gestion ? `${c.gestion} - ${c.periodo || ""}` : "Gestión activa"}
+                          {c.gestion ? `${c.gestion} - ${c.periodo || ""}` : "GestiÃ³n activa"}
                         </span>
                       </div>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-paper border border-line text-ink-soft shrink-0">
@@ -114,7 +102,7 @@ export default function PerfilUsuarioModal({
           </div>
         ) : (
           <div className="py-6 text-center text-ink-soft">
-            No se pudo cargar la información del usuario.
+            No se pudo cargar la informaciÃ³n del usuario.
           </div>
         )}
 

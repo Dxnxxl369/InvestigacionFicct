@@ -4,24 +4,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Contenedores de DTOs (records) para rubrica, seguimiento, historial y lote.
+ * Contenedores de DTOs (records) para seguimiento, historial y lote.
  */
 public final class MejorasDTOs {
 
     private MejorasDTOs() {
-    }
-
-    // ---------- Rubrica ----------
-    public record CriterioDTO(Long id, String nombre, String descripcion, Double puntajeMaximo, Integer orden) {
-    }
-
-    public record CriterioRequest(Long id, String nombre, String descripcion, Double puntajeMaximo) {
-    }
-
-    public record PuntajeRequest(Long criterioId, Double puntaje) {
-    }
-
-    public record PuntajeDTO(Long criterioId, String nombre, Double puntaje, Double puntajeMaximo) {
     }
 
     // ---------- Seguimiento ----------

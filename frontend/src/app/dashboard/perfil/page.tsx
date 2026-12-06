@@ -21,10 +21,7 @@ import {
   GraduationCap,
   Award,
   BookOpen,
-  Eye,
-  EyeOff,
   ExternalLink,
-  Layers,
   ArrowRight,
   Check,
   Search,
@@ -38,7 +35,6 @@ export default function PerfilPage() {
   const [descripcion, setDescripcion] = useState<string>("");
   const [registroUniversitario, setRegistroUniversitario] = useState<string>("");
   const [celular, setCelular] = useState<string>("");
-  const [ocultarCursos, setOcultarCursos] = useState<boolean>(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   // Estados de UI y peticiones
@@ -63,7 +59,6 @@ export default function PerfilPage() {
       setDescripcion(user.descripcion || "");
       setRegistroUniversitario(user.registroUniversitario || "");
       setCelular(user.celular || "");
-      setOcultarCursos(user.ocultarCursos ?? false);
       setPreviewUrl(user.fotoPerfil ? resolveFileUrl(user.fotoPerfil) : null);
     }
   }, [user]);
@@ -186,7 +181,6 @@ export default function PerfilPage() {
       setDescripcion(user.descripcion || "");
       setRegistroUniversitario(user.registroUniversitario || "");
       setCelular(user.celular || "");
-      setOcultarCursos(user.ocultarCursos ?? false);
       setPreviewUrl(user.fotoPerfil ? resolveFileUrl(user.fotoPerfil) : null);
       setShowUrlInput(false);
       setUrlDraft("");
@@ -205,14 +199,13 @@ export default function PerfilPage() {
         descripcion: descripcion.trim(),
         registroUniversitario: registroUniversitario.trim(),
         celular: celular.trim(),
-        ocultarCursos: ocultarCursos,
       });
 
       await refreshProfile();
 
       setFeedback({
         type: "success",
-        message: "¡Perfil y preferencias actualizadas con éxito!",
+        message: "Perfil actualizado con éxito.",
       });
     } catch (err: any) {
       setFeedback({
@@ -314,8 +307,7 @@ export default function PerfilPage() {
     (user.fotoPerfil || "") !== fotoPerfil ||
     (user.descripcion || "") !== descripcion ||
     (user.registroUniversitario || "") !== registroUniversitario ||
-    (user.celular || "") !== celular ||
-    (user.ocultarCursos ?? false) !== ocultarCursos;
+    (user.celular || "") !== celular;
 
   return (
     <DashboardLayout>
@@ -335,7 +327,7 @@ export default function PerfilPage() {
               Mi Perfil Académico
             </h1>
             <p className="text-sm text-ink-soft mt-1">
-              Gestiona tu imagen pública, biografía investigativa y la privacidad de tus cursos inscritos.
+              Gestiona tu imagen pública y tu biografía investigativa.
             </p>
           </div>
 
@@ -401,7 +393,7 @@ export default function PerfilPage() {
             <p className="leading-relaxed">
               Por normativa académica de la <b>FICCT</b>, los datos de identidad legal (nombre completo,
               correo electrónico y rol) se encuentran validados y <b>no pueden ser editados directamente</b>.
-              Solo se permite personalizar tu foto de perfil, descripción académica y privacidad de cursos.
+              Solo se permite personalizar tu foto de perfil y descripción académica.
             </p>
           </div>
         </div>
@@ -532,75 +524,6 @@ export default function PerfilPage() {
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   Activo
                 </span>
-              </div>
-            </div>
-
-            {/* ================= TARJETA DE PRIVACIDAD MOODLE ================= */}
-            <div className="bg-paper-raised border border-line rounded-2xl p-5 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-line-soft pb-3">
-                <div className="flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-seal" />
-                  <h3 className="text-sm font-bold text-ink">
-                    Privacidad de Cursos (Moodle)
-                  </h3>
-                </div>
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
-                    ocultarCursos
-                      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                      : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-                  }`}
-                >
-                  {ocultarCursos ? "Oculto" : "Visible"}
-                </span>
-              </div>
-
-              <p className="text-xs text-ink-soft leading-relaxed">
-                Tal como en Moodle, puedes configurar si otros participantes y compañeros pueden consultar la lista de cursos
-                o áreas donde estás asignado.
-              </p>
-
-              {/* Control Switch de Privacidad */}
-              <div
-                onClick={() => setOcultarCursos(!ocultarCursos)}
-                className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
-                  ocultarCursos
-                    ? "bg-amber-500/10 border-amber-500/30 text-ink"
-                    : "bg-paper-sunken border-line-soft text-ink-soft hover:bg-paper-sunken/80"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`p-2 rounded-lg ${
-                      ocultarCursos ? "bg-amber-500/20 text-amber-600" : "bg-paper text-ink-faint"
-                    }`}
-                  >
-                    {ocultarCursos ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold block text-ink">
-                      Ocultar mis cursos para otros
-                    </span>
-                    <span className="text-[11px] text-ink-faint block">
-                      {ocultarCursos
-                        ? "Solo tú y administración pueden verlos"
-                        : "Visible para otros participantes"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Switch Visual */}
-                <div
-                  className={`w-11 h-6 flex items-center rounded-full p-1 duration-300 cursor-pointer ${
-                    ocultarCursos ? "bg-amber-500" : "bg-line"
-                  }`}
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform duration-300 ${
-                      ocultarCursos ? "translate-x-5" : ""
-                    }`}
-                  />
-                </div>
               </div>
             </div>
           </div>
@@ -847,16 +770,6 @@ export default function PerfilPage() {
               </div>
             </div>
           </div>
-
-          {/* Estado de Privacidad Moodle para el listado */}
-          {ocultarCursos && (
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200">
-              <EyeOff className="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>
-                <b>Modo privado activo:</b> Este listado de cursos está configurado para no ser visible para otros participantes. Solo tú y los administradores pueden verlo.
-              </span>
-            </div>
-          )}
 
           {/* Lista de Cursos */}
           {loadingCursos ? (

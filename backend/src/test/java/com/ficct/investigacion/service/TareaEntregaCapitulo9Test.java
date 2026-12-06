@@ -21,13 +21,10 @@ class TareaEntregaCapitulo9Test {
     @Mock EntregaTareaRepository entregas;
     @Mock ConvocatoriaRepository convocatorias;
     @Mock ConvocatoriaParticipanteRepository participantes;
-    @Mock DocumentoRepository documentos;
     @Mock UserRepository usuarios;
     @Mock ModuloRepository modulos;
     @Mock ActividadGrupoRepository actividades;
-    @Mock RubricaCriterioRepository rubricas;
     @Mock EntregaVersionRepository versiones;
-    @Mock EntregaPuntajeCriterioRepository puntajes;
     @Mock NotificacionService notificaciones;
     @Mock ConvocatoriaService servicioConvocatorias;
     @Mock FeriaPostulacionRepository postulaciones;

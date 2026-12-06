@@ -203,10 +203,6 @@
       Iniciar sesión
     </button>
     <div class="nav-gap"></div>
-    <button class="nav-btn" data-target="screen-doc" style="display: none" onclick="showScreen('screen-doc', this)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l5 5v13H6z"/><path d="M14 3v5h5"/></svg>
-      Documento colaborativo
-    </button>
     <button class="nav-btn" data-target="screen-conv" onclick="showScreen('screen-conv', this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v4H4zM4 12h10v8H4z"/></svg>
       Nueva convocatoria
@@ -277,66 +273,6 @@
           <div class="login-divider">o</div>
           <button class="btn ghost block" onclick="showScreen('screen-portal', document.querySelector('[data-target=screen-portal]'))">Continuar como visitante</button>
           <p class="login-foot">¿Problemas para acceder? <a>Contacta a la Unidad de Investigación</a></p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================= DOCUMENTO ================= -->
-    <section class="screen" id="screen-doc" style="display: none">
-      <div class="screen-inner">
-        <div class="screen-head">
-          <p class="screen-eyebrow">Edición en tiempo real, con permisos por documento</p>
-          <h2 class="screen-title">Documento colaborativo</h2>
-        </div>
-        <div class="doc-layout">
-          <div class="doc-frame">
-            <div class="doc-header">
-              <div>
-                <div class="doc-crumb">Feria de Ingeniería 2026 · Grupo 13</div>
-                <div class="doc-title">Perfil de Proyecto</div>
-              </div>
-              <div class="doc-right">
-                <span class="perm-chip">Grupo + docente evaluador</span>
-                <div class="avatar-stack">
-                  <div class="avatar-sm" style="background:#1F6F5C;">D</div>
-                  <div class="avatar-sm" style="background:#A97C34;">B</div>
-                  <div class="avatar-sm" style="background:#4B5566;">MC</div>
-                </div>
-              </div>
-            </div>
-            <div class="doc-toolbar">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h8a4 4 0 010 8H6zM6 12h9a4 4 0 010 8H6z"/></svg>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 4h-9M14 20H5M15 4L9 20"/></svg>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg>
-            </div>
-            <div class="doc-body">
-              <p><strong>Tema:</strong> Sensado de humedad de suelo para riego eficiente en cultivos urbanos pequeños.</p>
-              <p>El proyecto propone un prototipo de bajo costo capaz de medir la humedad del suelo en tiempo real y <span class="live-cursor">sugerir al usuario el momento óptimo<span class="cursor-tag">Brandon está escribiendo</span></span> para regar, reduciendo el consumo de agua frente al riego programado por horario fijo.</p>
-              <p>El grupo <span class="live-cursor-2">documentará el proceso de diseño<span class="cursor-tag-2">Ing. Canedo comentó aquí</span></span>, la selección de sensores y las pruebas de campo realizadas durante las semanas previas a la feria.</p>
-            </div>
-          </div>
-
-          <div class="collab-panel">
-            <h4>Colaboradores (3)</h4>
-            <div class="collab-row">
-              <div class="collab-av" style="background:#1F6F5C;">D<span class="status-dot" style="background:#1F6F5C;"></span></div>
-              <div><div class="collab-name">Daniel Quispe</div><div class="collab-role">Estudiante · en línea</div></div>
-            </div>
-            <div class="collab-row">
-              <div class="collab-av" style="background:#A97C34;">B<span class="status-dot" style="background:#A97C34;"></span></div>
-              <div><div class="collab-name">Brandon Vásquez</div><div class="collab-role">Estudiante · en línea</div></div>
-            </div>
-            <div class="collab-row">
-              <div class="collab-av" style="background:#4B5566;">MC<span class="status-dot" style="background:var(--ink-faint);"></span></div>
-              <div><div class="collab-name">Ing. Martínez Canedo</div><div class="collab-role">Docente evaluador · desconectado</div></div>
-            </div>
-            <div class="collab-legend">
-              <div><span class="legend-dot" style="background:#1F6F5C;"></span>Verde — autor del documento</div>
-              <div><span class="legend-dot" style="background:#A97C34;"></span>Ámbar — coautor del grupo</div>
-              <div><span class="legend-dot" style="background:#4B5566;"></span>Gris — docente evaluador</div>
-            </div>
-          </div>
         </div>
       </div>
     </section>

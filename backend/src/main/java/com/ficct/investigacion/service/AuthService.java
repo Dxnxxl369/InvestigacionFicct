@@ -25,11 +25,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @Service
 public class AuthService {
@@ -99,8 +97,7 @@ public class AuthService {
                 savedUser.getRol(),
                 savedUser.getEstado(),
                 savedUser.getFotoPerfil(),
-                savedUser.getDescripcion(),
-                savedUser.getOcultarCursos()
+                savedUser.getDescripcion()
         );
         response.setRegistroUniversitario(savedUser.getRegistroUniversitario());
         response.setCelular(savedUser.getCelular());
@@ -158,8 +155,7 @@ public class AuthService {
                 user.getRol(),
                 user.getEstado(),
                 user.getFotoPerfil(),
-                user.getDescripcion(),
-                user.getOcultarCursos()
+                user.getDescripcion()
         );
         response.setRegistroUniversitario(user.getRegistroUniversitario());
         response.setCelular(user.getCelular());
@@ -183,9 +179,6 @@ public class AuthService {
             }
             if (request.getDescripcion() != null) {
                 user.setDescripcion(request.getDescripcion().trim());
-            }
-            if (request.getOcultarCursos() != null) {
-                user.setOcultarCursos(request.getOcultarCursos());
             }
             if (request.getRegistroUniversitario() != null) {
                 String registro = request.getRegistroUniversitario().trim();
@@ -237,53 +230,41 @@ public class AuthService {
         perfil.put("fotoPerfil", user.getFotoPerfil());
         perfil.put("descripcion", user.getDescripcion());
         perfil.put("esPropioPerfil", esMismoUsuarioOAdmin);
+        List<Map<String, Object>> cursos = new ArrayList<>();
+        java.util.Set<Long> agregados = new java.util.HashSet<>();
 
-        // Si es el mismo usuario o administrador, nunca bloquear la visualización de sus propios cursos
-        if (esMismoUsuarioOAdmin) {
-            perfil.put("ocultarCursos", false);
-        } else {
-            perfil.put("ocultarCursos", Boolean.TRUE.equals(user.getOcultarCursos()));
+        // 1. Áreas donde participa como estudiante, docente asignado o jurado
+        List<ConvocatoriaParticipante> misPart = participanteRepository
+                .findByUsuarioIdAndEstadoInscripcion(user.getId(), EstadoInscripcion.ACEPTADO);
+        for (ConvocatoriaParticipante cp : misPart) {
+            if (cp.getConvocatoria() != null && agregados.add(cp.getConvocatoria().getId())) {
+                Map<String, Object> c = new HashMap<>();
+                c.put("id", cp.getConvocatoria().getId());
+                c.put("titulo", cp.getConvocatoria().getTitulo());
+                c.put("descripcion", cp.getConvocatoria().getDescripcion());
+                c.put("tipo", cp.getConvocatoria().getTipo());
+                c.put("estado", cp.getConvocatoria().getEstado() != null ? cp.getConvocatoria().getEstado().name() : null);
+                c.put("miRol", cp.getRol() != null ? cp.getRol().name() : null);
+                cursos.add(c);
+            }
         }
 
-        if (!Boolean.TRUE.equals(user.getOcultarCursos()) || esMismoUsuarioOAdmin) {
-            List<Map<String, Object>> cursos = new ArrayList<>();
-            java.util.Set<Long> agregados = new java.util.HashSet<>();
-
-            // 1. Áreas donde participa como estudiante, docente asignado o jurado
-            List<ConvocatoriaParticipante> misPart = participanteRepository
-                    .findByUsuarioIdAndEstadoInscripcion(user.getId(), EstadoInscripcion.ACEPTADO);
-            for (ConvocatoriaParticipante cp : misPart) {
-                if (cp.getConvocatoria() != null && agregados.add(cp.getConvocatoria().getId())) {
-                    Map<String, Object> c = new HashMap<>();
-                    c.put("id", cp.getConvocatoria().getId());
-                    c.put("titulo", cp.getConvocatoria().getTitulo());
-                    c.put("descripcion", cp.getConvocatoria().getDescripcion());
-                    c.put("tipo", cp.getConvocatoria().getTipo());
-                    c.put("estado", cp.getConvocatoria().getEstado() != null ? cp.getConvocatoria().getEstado().name() : null);
-                    c.put("miRol", cp.getRol() != null ? cp.getRol().name() : null);
-                    cursos.add(c);
-                }
+        // 2. Áreas donde el usuario es el creador (Docentes o Admins a cargo)
+        List<Convocatoria> creadas = convocatoriaRepository.findByCreadorId(user.getId());
+        for (Convocatoria conv : creadas) {
+            if (conv != null && agregados.add(conv.getId())) {
+                Map<String, Object> c = new HashMap<>();
+                c.put("id", conv.getId());
+                c.put("titulo", conv.getTitulo());
+                c.put("descripcion", conv.getDescripcion());
+                c.put("tipo", conv.getTipo());
+                c.put("estado", conv.getEstado() != null ? conv.getEstado().name() : null);
+                c.put("miRol", user.getRol() != null ? user.getRol().name() : "DOCENTE");
+                cursos.add(c);
             }
-
-            // 2. Áreas donde el usuario es el creador (Docentes o Admins a cargo)
-            List<Convocatoria> creadas = convocatoriaRepository.findByCreadorId(user.getId());
-            for (Convocatoria conv : creadas) {
-                if (conv != null && agregados.add(conv.getId())) {
-                    Map<String, Object> c = new HashMap<>();
-                    c.put("id", conv.getId());
-                    c.put("titulo", conv.getTitulo());
-                    c.put("descripcion", conv.getDescripcion());
-                    c.put("tipo", conv.getTipo());
-                    c.put("estado", conv.getEstado() != null ? conv.getEstado().name() : null);
-                    c.put("miRol", user.getRol() != null ? user.getRol().name() : "DOCENTE");
-                    cursos.add(c);
-                }
-            }
-
-            perfil.put("cursos", cursos);
-        } else {
-            perfil.put("cursos", Collections.emptyList());
         }
+
+        perfil.put("cursos", cursos);
 
         return perfil;
     }

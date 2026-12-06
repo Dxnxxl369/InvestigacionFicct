@@ -33,14 +33,4 @@ public class CalificarEntregaRequest {
         this.retroalimentacion = retroalimentacion;
     }
 
-    // ---- Mejoras: calificacion por rubrica ----
-    private java.util.List<MejorasDTOs.PuntajeRequest> puntajesCriterios;
-
-    public java.util.List<MejorasDTOs.PuntajeRequest> getPuntajesCriterios() {
-        return puntajesCriterios;
-    }
-
-    public void setPuntajesCriterios(java.util.List<MejorasDTOs.PuntajeRequest> puntajesCriterios) {
-        this.puntajesCriterios = puntajesCriterios;
-    }
 }

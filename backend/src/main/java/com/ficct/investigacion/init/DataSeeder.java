@@ -23,9 +23,6 @@ public class DataSeeder implements CommandLineRunner {
     private final RolPermisoRepository rolPermisoRepository;
     private final PasswordEncoder passwordEncoder;
 
-    @Value("${feature.documentos-colaborativos.enabled:false}")
-    private boolean documentosColaborativosHabilitados;
-
     @Value("${app.bootstrap.admin-email:}")
     private String bootstrapAdminEmail;
 
@@ -63,9 +60,7 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void seedPermisos() {
-        String[] modulos = documentosColaborativosHabilitados
-                ? new String[]{"CONVOCATORIAS", "USUARIOS", "DOCUMENTOS", "CERTIFICADOS"}
-                : new String[]{"CONVOCATORIAS", "USUARIOS", "CERTIFICADOS"};
+        String[] modulos = {"CONVOCATORIAS", "USUARIOS", "CERTIFICADOS"};
 
         for (Rol rol : Rol.values()) {
             for (String modulo : modulos) {
@@ -79,18 +74,18 @@ public class DataSeeder implements CommandLineRunner {
                     }
                     case DOCENTE -> {
                         puedeVer = "CONVOCATORIAS".equals(modulo)
-                                || "DOCUMENTOS".equals(modulo) || "CERTIFICADOS".equals(modulo);
-                        puedeEditar = "CONVOCATORIAS".equals(modulo) || "DOCUMENTOS".equals(modulo);
+                                || "CERTIFICADOS".equals(modulo);
+                        puedeEditar = "CONVOCATORIAS".equals(modulo);
                     }
                     case JURADO -> {
                         puedeVer = "CONVOCATORIAS".equals(modulo)
-                                || "DOCUMENTOS".equals(modulo) || "CERTIFICADOS".equals(modulo);
-                        puedeEditar = "DOCUMENTOS".equals(modulo) || "CERTIFICADOS".equals(modulo);
+                                || "CERTIFICADOS".equals(modulo);
+                        puedeEditar = "CERTIFICADOS".equals(modulo);
                     }
                     case ESTUDIANTE -> {
                         puedeVer = "CONVOCATORIAS".equals(modulo)
-                                || "DOCUMENTOS".equals(modulo) || "CERTIFICADOS".equals(modulo);
-                        puedeEditar = "DOCUMENTOS".equals(modulo);
+                                || "CERTIFICADOS".equals(modulo);
+                        puedeEditar = false;
                     }
                 }
                 rolPermisoRepository.save(new RolPermiso(rol, modulo, puedeVer, puedeEditar));

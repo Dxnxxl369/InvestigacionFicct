@@ -165,7 +165,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       estado: res.estado,
       fotoPerfil: res.fotoPerfil,
       descripcion: res.descripcion,
-      ocultarCursos: res.ocultarCursos,
     };
     setToken(res.token);
     setUser(u);

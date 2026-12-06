@@ -80,7 +80,6 @@ class AuthService extends ChangeNotifier {
     String? celular,
     String? fotoPerfil,
     String? descripcion,
-    bool? ocultarCursos,
   }) async {
     if (_currentUser == null) return;
     final updated = await ApiService.updateProfile(
@@ -88,7 +87,6 @@ class AuthService extends ChangeNotifier {
       celular: celular,
       fotoPerfil: fotoPerfil,
       descripcion: descripcion,
-      ocultarCursos: ocultarCursos,
     );
     _currentUser = updated;
     notifyListeners();

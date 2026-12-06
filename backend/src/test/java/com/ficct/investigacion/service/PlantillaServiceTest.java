@@ -20,11 +20,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class PlantillaServiceTest {
     @Mock PlantillaDefinicionRepository plantillas;
-    @Mock PlantillaAsignacionRepository asignaciones;
     @Mock PlantillaInicializacionRepository inicializacion;
     @Mock ModuloRepository modulos;
     @Mock TareaRepository tareas;
-    @Mock ConvocatoriaRepository convocatorias;
     @InjectMocks PlantillaService service;
 
     @Test
@@ -42,10 +40,8 @@ class PlantillaServiceTest {
         actividad.setVisibleJurados(true);
         actividad.setEntregaGrupal(true);
         actividad.getAdjuntos().add(new AdjuntoTarea("guia.pdf", "/api/uploads/guia.pdf", 123L));
-        actividad.getRubrica().add(new PlantillaCriterio("Claridad", "Contenido claro", 25.0));
         definicion.getActividades().add(actividad);
-        when(asignaciones.findByTipoOrderByOrdenAsc(TipoConvocatoria.FERIA))
-                .thenReturn(List.of(new PlantillaAsignacion(TipoConvocatoria.FERIA, definicion, 1)));
+        when(plantillas.findById(7L)).thenReturn(Optional.of(definicion));
         when(modulos.save(any(Modulo.class))).thenAnswer(call -> call.getArgument(0));
         when(tareas.save(any(Tarea.class))).thenAnswer(call -> call.getArgument(0));
         User creador = new User("Docente", "Prueba", "docente@uagrm.edu.bo", "hash",
@@ -54,7 +50,7 @@ class PlantillaServiceTest {
                 EstadoConvocatoria.BORRADOR, LocalDate.now().plusDays(10), null, null, creador);
         convocatoria.setModalidadInscripcion(ModalidadInscripcion.GRUPAL);
 
-        service.crearParaConvocatoria(convocatoria, creador);
+        service.crearModulosSeleccionados(convocatoria, creador, List.of(7L));
 
         ArgumentCaptor<Modulo> modulo = ArgumentCaptor.forClass(Modulo.class);
         ArgumentCaptor<Tarea> tarea = ArgumentCaptor.forClass(Tarea.class);
@@ -67,7 +63,6 @@ class PlantillaServiceTest {
         assertEquals(75.0, tarea.getValue().getPuntajeMaximo());
         assertTrue(tarea.getValue().isVisibleJurados());
         assertEquals("guia.pdf", tarea.getValue().getAdjuntos().get(0).getNombre());
-        assertEquals("Claridad", tarea.getValue().getRubrica().get(0).getNombre());
         assertTrue(tarea.getValue().isEsGrupal());
         assertFalse(tarea.getValue().isHabilitada());
         assertNull(tarea.getValue().getFechaHabilitacion());
@@ -76,7 +71,7 @@ class PlantillaServiceTest {
         // Una elección explícita en la plantilla prevalece sobre la inscripción grupal.
         clearInvocations(modulos, tareas);
         actividad.setEntregaGrupal(false);
-        service.crearParaConvocatoria(convocatoria, creador);
+        service.crearModulosSeleccionados(convocatoria, creador, List.of(7L));
         ArgumentCaptor<Tarea> individual = ArgumentCaptor.forClass(Tarea.class);
         verify(tareas).save(individual.capture());
         assertFalse(individual.getValue().isEsGrupal());
@@ -84,33 +79,28 @@ class PlantillaServiceTest {
         clearInvocations(modulos, tareas);
         actividad.setEntregaGrupal(true);
         convocatoria.setModalidadInscripcion(ModalidadInscripcion.INDIVIDUAL);
-        service.crearParaConvocatoria(convocatoria, creador);
+        service.crearModulosSeleccionados(convocatoria, creador, List.of(7L));
         ArgumentCaptor<Tarea> grupal = ArgumentCaptor.forClass(Tarea.class);
         verify(tareas).save(grupal.capture());
         assertTrue(grupal.getValue().isEsGrupal());
     }
 
     @Test
-    void eliminarPlantillaRetiraAsignacionesSinBorrarModulosDeConvocatorias() {
+    void eliminarPlantillaDelCatalogo() {
         PlantillaDefinicion definicion = new PlantillaDefinicion();
         when(plantillas.findById(7L)).thenReturn(Optional.of(definicion));
 
         service.eliminar(7L);
 
-        var orden = inOrder(asignaciones, plantillas);
-        orden.verify(asignaciones).deleteByPlantilla(definicion);
-        orden.verify(asignaciones).flush();
-        orden.verify(plantillas).delete(definicion);
+        verify(plantillas).delete(definicion);
         verifyNoInteractions(modulos, tareas);
     }
 
     @Test
-    void cambiarTipoAceptaDejarloSinPlantillas() {
-        var resultado = service.configurarTipo(TipoConvocatoria.CONCURSO,
-                new PlantillaService.AsignacionDatos(List.of()));
-        assertTrue(resultado.plantillaIds().isEmpty());
-        verify(asignaciones).deleteByTipo(TipoConvocatoria.CONCURSO);
-        verify(asignaciones).flush();
-        verify(asignaciones, never()).save(any());
+    void requiereSeleccionExplicitaDeAlMenosUnaPlantilla() {
+        Convocatoria convocatoria = new Convocatoria();
+        User creador = new User();
+        assertThrows(IllegalArgumentException.class,
+                () -> service.crearModulosSeleccionados(convocatoria, creador, List.of()));
     }
 }

@@ -19,22 +19,16 @@ import java.util.stream.Collectors;
 @Transactional
 public class TareaService {
 
-    @Value("${feature.documentos-colaborativos.enabled:false}")
-    private boolean documentosColaborativosHabilitados;
-
     public static final ZoneId ZONA_FICCT = ZoneId.of("America/La_Paz");
 
     private final TareaRepository tareaRepository;
     private final EntregaTareaRepository entregaRepository;
     private final ConvocatoriaRepository convocatoriaRepository;
     private final ConvocatoriaParticipanteRepository participanteRepository;
-    private final DocumentoRepository documentoRepository;
     private final UserRepository userRepository;
     private final ModuloRepository moduloRepository;
     private final ActividadGrupoRepository actividadGrupoRepository;
-    private final RubricaCriterioRepository rubricaCriterioRepository;
     private final EntregaVersionRepository entregaVersionRepository;
-    private final EntregaPuntajeCriterioRepository puntajeCriterioRepository;
     private final NotificacionService notificacionService;
     private final ConvocatoriaService convocatoriaService;
     private final FeriaPostulacionRepository feriaPostulacionRepository;
@@ -45,13 +39,10 @@ public class TareaService {
                         EntregaTareaRepository entregaRepository,
                         ConvocatoriaRepository convocatoriaRepository,
                         ConvocatoriaParticipanteRepository participanteRepository,
-                        DocumentoRepository documentoRepository,
                         UserRepository userRepository,
                         ModuloRepository moduloRepository,
                         ActividadGrupoRepository actividadGrupoRepository,
-                        RubricaCriterioRepository rubricaCriterioRepository,
                         EntregaVersionRepository entregaVersionRepository,
-                        EntregaPuntajeCriterioRepository puntajeCriterioRepository,
                         @Lazy NotificacionService notificacionService,
                         @Lazy ConvocatoriaService convocatoriaService,
                         FeriaPostulacionRepository feriaPostulacionRepository,
@@ -61,13 +52,10 @@ public class TareaService {
         this.entregaRepository = entregaRepository;
         this.convocatoriaRepository = convocatoriaRepository;
         this.participanteRepository = participanteRepository;
-        this.documentoRepository = documentoRepository;
         this.userRepository = userRepository;
         this.moduloRepository = moduloRepository;
         this.actividadGrupoRepository = actividadGrupoRepository;
-        this.rubricaCriterioRepository = rubricaCriterioRepository;
         this.entregaVersionRepository = entregaVersionRepository;
-        this.puntajeCriterioRepository = puntajeCriterioRepository;
         this.notificacionService = notificacionService;
         this.convocatoriaService = convocatoriaService;
         this.feriaPostulacionRepository = feriaPostulacionRepository;
@@ -148,26 +136,6 @@ public class TareaService {
 
         Tarea saved = tareaRepository.save(tarea);
 
-        // Guardar rúbrica si fue especificada
-        if (request.getRubrica() != null && !request.getRubrica().isEmpty()) {
-            double suma = request.getRubrica().stream()
-                    .mapToDouble(c -> c.puntajeMaximo() != null ? c.puntajeMaximo() : 0.0)
-                    .sum();
-            if (suma > saved.getPuntajeMaximo()) {
-                throw new IllegalArgumentException("La suma de puntajes de los criterios (" + suma + ") supera el puntaje máximo de la tarea (" + saved.getPuntajeMaximo() + ").");
-            }
-            for (int i = 0; i < request.getRubrica().size(); i++) {
-                MejorasDTOs.CriterioRequest cr = request.getRubrica().get(i);
-                RubricaCriterio crit = new RubricaCriterio(
-                        saved,
-                        cr.nombre(),
-                        cr.descripcion(),
-                        cr.puntajeMaximo() != null ? cr.puntajeMaximo() : 0.0,
-                        i
-                );
-                rubricaCriterioRepository.save(crit);
-            }
-        }
 
         // Notificar NUEVA_TAREA a los estudiantes aceptados
         try {
@@ -262,59 +230,6 @@ public class TareaService {
             actualizarAdjuntos(tarea, request.getAdjuntos());
         }
         tarea.setUpdatedAt(LocalDateTime.now(ZONA_FICCT));
-
-        // Manejo de rúbrica en actualización:
-        // null = no tocar, [] = borrar todos, lista = reemplazar/actualizar
-        if (request.getRubrica() != null) {
-            if (request.getRubrica().isEmpty()) {
-                rubricaCriterioRepository.deleteByTarea(tarea);
-            } else {
-                double suma = request.getRubrica().stream()
-                        .mapToDouble(c -> c.puntajeMaximo() != null ? c.puntajeMaximo() : 0.0)
-                        .sum();
-                if (suma > tarea.getPuntajeMaximo()) {
-                    throw new IllegalArgumentException("La suma de puntajes de los criterios (" + suma + ") supera el puntaje máximo de la tarea (" + tarea.getPuntajeMaximo() + ").");
-                }
-
-                List<RubricaCriterio> actuales = rubricaCriterioRepository.findByTareaOrderByOrdenAsc(tarea);
-                Set<Long> idsEnviados = request.getRubrica().stream()
-                        .map(MejorasDTOs.CriterioRequest::id)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet());
-
-                for (RubricaCriterio critActual : actuales) {
-                    if (!idsEnviados.contains(critActual.getId())) {
-                        puntajeCriterioRepository.deleteByCriterio(critActual);
-                        rubricaCriterioRepository.delete(critActual);
-                    }
-                }
-
-                for (int i = 0; i < request.getRubrica().size(); i++) {
-                    MejorasDTOs.CriterioRequest cr = request.getRubrica().get(i);
-                    if (cr.id() != null) {
-                        RubricaCriterio critExistente = actuales.stream()
-                                .filter(a -> a.getId().equals(cr.id()))
-                                .findFirst().orElse(null);
-                        if (critExistente != null) {
-                            critExistente.setNombre(cr.nombre());
-                            critExistente.setDescripcion(cr.descripcion());
-                            critExistente.setPuntajeMaximo(cr.puntajeMaximo() != null ? cr.puntajeMaximo() : 0.0);
-                            critExistente.setOrden(i);
-                            rubricaCriterioRepository.save(critExistente);
-                        }
-                    } else {
-                        RubricaCriterio nuevoCrit = new RubricaCriterio(
-                                tarea,
-                                cr.nombre(),
-                                cr.descripcion(),
-                                cr.puntajeMaximo() != null ? cr.puntajeMaximo() : 0.0,
-                                i
-                        );
-                        rubricaCriterioRepository.save(nuevoCrit);
-                    }
-                }
-            }
-        }
 
         Tarea saved = tareaRepository.save(tarea);
         if (fechasPendientes && saved.isPlantillaFeria() && saved.isVisibleParaEstudiantes()) {
@@ -481,11 +396,6 @@ public class TareaService {
             validarExtensionArchivo(request.getNombreArchivo(), tarea.getTiposArchivosPermitidos());
         }
 
-        Documento doc = null;
-        if (documentosColaborativosHabilitados && request.getDocumentoId() != null) {
-            doc = documentoRepository.findById(request.getDocumentoId()).orElse(null);
-        }
-
         if (tarea.isPlantillaFeria()) {
             return entregarFeria(tarea, estudiante, request, ahora, tardeEntrega(tarea, ahora));
         }
@@ -541,7 +451,6 @@ public class TareaService {
                 EntregaTarea entrega;
                 if (existente.isPresent()) {
                     entrega = existente.get();
-                    entrega.setDocumento(doc);
                     if (request.getNombreArchivo() != null) entrega.setNombreArchivo(request.getNombreArchivo());
                     if (request.getArchivoUrl() != null) entrega.setArchivoUrl(request.getArchivoUrl());
                     entrega.setComentarioEstudiante(request.getComentarioEstudiante());
@@ -551,8 +460,7 @@ public class TareaService {
                         entrega.setRetroalimentacion(null);
                         entrega.setFechaCalificacion(null);
                         entrega.setCalificadoPor(null);
-                        puntajeCriterioRepository.deleteByEntrega(entrega);
-                    }
+                            }
                     entrega.setEstado(EstadoEntrega.ENTREGADO);
                     entrega.setEntregadoPor(estudiante);
                     entrega.setGrupo(grupoEstudiante);
@@ -562,7 +470,6 @@ public class TareaService {
                     entrega = new EntregaTarea(
                             tarea,
                             companero,
-                            doc,
                             request.getNombreArchivo(),
                             request.getArchivoUrl(),
                             request.getComentarioEstudiante()
@@ -604,7 +511,6 @@ public class TareaService {
         EntregaTarea entrega;
         if (existente.isPresent()) {
             entrega = existente.get();
-            entrega.setDocumento(doc);
             if (request.getNombreArchivo() != null) entrega.setNombreArchivo(request.getNombreArchivo());
             if (request.getArchivoUrl() != null) entrega.setArchivoUrl(request.getArchivoUrl());
             entrega.setComentarioEstudiante(request.getComentarioEstudiante());
@@ -614,7 +520,6 @@ public class TareaService {
                 entrega.setRetroalimentacion(null);
                 entrega.setFechaCalificacion(null);
                 entrega.setCalificadoPor(null);
-                puntajeCriterioRepository.deleteByEntrega(entrega);
             }
             entrega.setEstado(EstadoEntrega.ENTREGADO);
             entrega.setEntregadoPor(estudiante);
@@ -627,7 +532,6 @@ public class TareaService {
             entrega = new EntregaTarea(
                     tarea,
                     estudiante,
-                    doc,
                     request.getNombreArchivo(),
                     request.getArchivoUrl(),
                     request.getComentarioEstudiante()
@@ -670,7 +574,7 @@ public class TareaService {
                                           LocalDateTime ahora, boolean tarde) {
         FeriaPostulacion equipo = equipoAceptado(tarea, estudiante, request.getFeriaPostulacionId());
         EntregaTarea entrega = entregaRepository.findByTareaAndFeriaPostulacion(tarea, equipo)
-                .orElseGet(() -> new EntregaTarea(tarea, estudiante, null,
+                .orElseGet(() -> new EntregaTarea(tarea, estudiante,
                         request.getNombreArchivo(), request.getArchivoUrl(), request.getComentarioEstudiante()));
         if (request.getNombreArchivo() != null) entrega.setNombreArchivo(request.getNombreArchivo());
         if (request.getArchivoUrl() != null) entrega.setArchivoUrl(request.getArchivoUrl());
@@ -685,7 +589,6 @@ public class TareaService {
             entrega.setRetroalimentacion(null);
             entrega.setFechaCalificacion(null);
             entrega.setCalificadoPor(null);
-            puntajeCriterioRepository.deleteByEntrega(entrega);
         }
         entrega.setEstado(EstadoEntrega.ENTREGADO);
         EntregaTarea guardada = entregaRepository.save(entrega);
@@ -748,44 +651,14 @@ public class TareaService {
             throw new AccessDeniedException("Las notas de tareas solo pueden registrarlas docentes o administradores. El jurado usa su formulario de evaluación.");
         }
 
-        List<RubricaCriterio> rubrica = rubricaCriterioRepository.findByTareaOrderByOrdenAsc(tarea);
-
-        // Si la tarea tiene rúbrica y se envían puntajes por criterio
-        if (!rubrica.isEmpty() && request.getPuntajesCriterios() != null && !request.getPuntajesCriterios().isEmpty()) {
-            Map<Long, RubricaCriterio> critMap = rubrica.stream()
-                    .collect(Collectors.toMap(RubricaCriterio::getId, c -> c));
-
-            double sumaPuntajes = 0.0;
-            puntajeCriterioRepository.deleteByEntrega(entrega);
-
-            for (MejorasDTOs.PuntajeRequest pr : request.getPuntajesCriterios()) {
-                RubricaCriterio crit = critMap.get(pr.criterioId());
-                if (crit == null) {
-                    throw new IllegalArgumentException("El criterio con ID " + pr.criterioId() + " no pertenece a la rúbrica de esta tarea.");
-                }
-                double valor = pr.puntaje() != null ? pr.puntaje() : 0.0;
-                if (valor < 0 || valor > crit.getPuntajeMaximo()) {
-                    throw new IllegalArgumentException("El puntaje (" + valor + ") en el criterio '" + crit.getNombre() + "' debe estar entre 0 y " + crit.getPuntajeMaximo() + ".");
-                }
-                EntregaPuntajeCriterio epc = new EntregaPuntajeCriterio(entrega, crit, valor);
-                puntajeCriterioRepository.save(epc);
-                sumaPuntajes += valor;
-            }
-
-            if (sumaPuntajes > tarea.getPuntajeMaximo()) {
-                throw new IllegalArgumentException("La suma de puntajes (" + sumaPuntajes + ") no puede superar el máximo de la tarea (" + tarea.getPuntajeMaximo() + ").");
-            }
-            entrega.setCalificacion(sumaPuntajes);
-        } else if (request.getCalificacion() != null) {
-            // Calificación directa tradicional
-            double nota = request.getCalificacion();
-            if (nota < 0 || nota > tarea.getPuntajeMaximo()) {
-                throw new IllegalArgumentException("La calificación debe estar entre 0 y " + tarea.getPuntajeMaximo() + ".");
-            }
-            entrega.setCalificacion(nota);
-        } else {
-            throw new IllegalArgumentException("Debe proporcionar una calificación numérica o las puntuaciones por criterio.");
+        if (request.getCalificacion() == null) {
+            throw new IllegalArgumentException("Debe proporcionar una calificacion numerica.");
         }
+        double nota = request.getCalificacion();
+        if (nota < 0 || nota > tarea.getPuntajeMaximo()) {
+            throw new IllegalArgumentException("La calificacion debe estar entre 0 y " + tarea.getPuntajeMaximo() + ".");
+        }
+        entrega.setCalificacion(nota);
 
         entrega.setRetroalimentacion(request.getRetroalimentacion());
         entrega.setFechaCalificacion(LocalDateTime.now(ZONA_FICCT));
@@ -794,10 +667,9 @@ public class TareaService {
 
         EntregaTarea saved = entregaRepository.save(entrega);
 
-        // Si la tarea es grupal y tiene grupo asociado, propagar la calificación y rúbrica a los compañeros del equipo
+        // Si la tarea es grupal y tiene grupo asociado, propagar la nota al equipo.
         if (entrega.getTarea().isEsGrupal() && entrega.getGrupo() != null) {
             List<EntregaTarea> entregasGrupo = entregaRepository.findByTareaAndGrupo(entrega.getTarea(), entrega.getGrupo());
-            List<EntregaPuntajeCriterio> puntajesSaved = puntajeCriterioRepository.findByEntrega(saved);
 
             for (EntregaTarea eComp : entregasGrupo) {
                 if (!eComp.getId().equals(saved.getId())) {
@@ -808,13 +680,6 @@ public class TareaService {
                     eComp.setEstado(EstadoEntrega.CALIFICADO);
                     EntregaTarea compGuardada = entregaRepository.save(eComp);
 
-                    // Replicar desglose de criterios pedagógicos
-                    if (puntajesSaved != null && !puntajesSaved.isEmpty()) {
-                        puntajeCriterioRepository.deleteByEntrega(compGuardada);
-                        for (EntregaPuntajeCriterio epc : puntajesSaved) {
-                            puntajeCriterioRepository.save(new EntregaPuntajeCriterio(compGuardada, epc.getCriterio(), epc.getPuntaje()));
-                        }
-                    }
 
                     // Notificar a cada compañero de equipo
                     try {
@@ -1325,16 +1190,6 @@ public class TareaService {
             dto.setActividadGrupoTitulo(tarea.getActividadGrupo().getTitulo());
         }
 
-        // Poblar rúbrica
-        List<RubricaCriterio> rubricaList = rubricaCriterioRepository.findByTareaOrderByOrdenAsc(tarea);
-        if (rubricaList != null && !rubricaList.isEmpty()) {
-            dto.setRubrica(rubricaList.stream().map(c -> new MejorasDTOs.CriterioDTO(
-                    c.getId(), c.getNombre(), c.getDescripcion(), c.getPuntajeMaximo(), c.getOrden()
-            )).collect(Collectors.toList()));
-        } else {
-            dto.setRubrica(new ArrayList<>());
-        }
-
         if (currentUser.getRol() == Rol.ESTUDIANTE) {
             if (equipoFeria != null) {
                 entregaRepository.findByTareaAndFeriaPostulacion(tarea, equipoFeria)
@@ -1394,10 +1249,6 @@ public class TareaService {
         dto.setEstudianteNombre(entrega.getEstudiante().getNombreCompleto());
         dto.setEstudianteEmail(entrega.getEstudiante().getEmail());
 
-        if (entrega.getDocumento() != null) {
-            dto.setDocumentoId(entrega.getDocumento().getId());
-            dto.setDocumentoTitulo(entrega.getDocumento().getTitulo());
-        }
 
         dto.setNombreArchivo(entrega.getNombreArchivo());
         dto.setArchivoUrl(entrega.getArchivoUrl());
@@ -1459,15 +1310,6 @@ public class TareaService {
         long intentos = entregaVersionRepository.countByEntrega(entrega);
         dto.setIntentos((int) Math.max(1, intentos));
 
-        List<EntregaPuntajeCriterio> puntajes = puntajeCriterioRepository.findByEntrega(entrega);
-        if (puntajes != null && !puntajes.isEmpty()) {
-            dto.setPuntajesCriterios(puntajes.stream().map(p -> new MejorasDTOs.PuntajeDTO(
-                    p.getCriterio().getId(),
-                    p.getCriterio().getNombre(),
-                    p.getPuntaje(),
-                    p.getCriterio().getPuntajeMaximo()
-            )).collect(Collectors.toList()));
-        }
 
         return dto;
     }
@@ -1493,18 +1335,12 @@ public class TareaService {
         // Limpiar entregas y sus versiones/criterios
         if (tarea.getEntregas() != null && !tarea.getEntregas().isEmpty()) {
             for (EntregaTarea entrega : tarea.getEntregas()) {
-                puntajeCriterioRepository.deleteByEntrega(entrega);
                 entregaVersionRepository.deleteByEntrega(entrega);
             }
             entregaRepository.deleteAll(tarea.getEntregas());
             tarea.getEntregas().clear();
         }
 
-        // Limpiar rúbrica
-        if (tarea.getRubrica() != null && !tarea.getRubrica().isEmpty()) {
-            rubricaCriterioRepository.deleteByTarea(tarea);
-            tarea.getRubrica().clear();
-        }
 
         tareaRepository.delete(tarea);
     }

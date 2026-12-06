@@ -7,8 +7,6 @@ import {
   Download,
   Users,
   Eye,
-  Award,
-  PlusCircle,
   Trash2,
 } from "lucide-react";
 import {
@@ -18,7 +16,6 @@ import {
   ModuloDTO,
   AdjuntoTareaDTO,
   EntregaTareaDTO,
-  CriterioRequest,
   getMediaUrl,
 } from "@/lib/api";
 import {
@@ -61,8 +58,6 @@ export default function CrearEditarTareaModal({
   const [puntajeMax, setPuntajeMax] = useState(100);
   const [esGrupalTarea, setEsGrupalTarea] = useState(false);
   const [visibleJurados, setVisibleJurados] = useState(false);
-  const [tieneRubricaTarea, setTieneRubricaTarea] = useState(false);
-  const [criteriosRubricaTarea, setCriteriosRubricaTarea] = useState<CriterioRequest[]>([]);
   const [creandoTarea, setCreandoTarea] = useState(false);
 
   const [entregasTareaEditing, setEntregasTareaEditing] = useState<EntregaTareaDTO[]>([]);
@@ -88,20 +83,6 @@ export default function CrearEditarTareaModal({
       setEsGrupalTarea(Boolean(tareaEditing.esGrupal));
       setVisibleJurados(Boolean(tareaEditing.visibleJurados));
 
-      if (tareaEditing.rubrica && tareaEditing.rubrica.length > 0) {
-        setTieneRubricaTarea(true);
-        setCriteriosRubricaTarea(
-          tareaEditing.rubrica.map((c) => ({
-            id: c.id,
-            nombre: c.nombre,
-            descripcion: c.descripcion || "",
-            puntajeMaximo: c.puntajeMaximo,
-          }))
-        );
-      } else {
-        setTieneRubricaTarea(false);
-        setCriteriosRubricaTarea([]);
-      }
 
       setLoadingEntregasEditing(true);
       api
@@ -123,8 +104,6 @@ export default function CrearEditarTareaModal({
       setPuntajeMax(100);
       setEsGrupalTarea(false);
       setVisibleJurados(false);
-      setTieneRubricaTarea(false);
-      setCriteriosRubricaTarea([]);
       setEntregasTareaEditing([]);
     }
   }, [tareaEditing, moduloIdDefault, isOpen]);
@@ -138,27 +117,6 @@ export default function CrearEditarTareaModal({
       return;
     }
 
-    if (tieneRubricaTarea) {
-      if (criteriosRubricaTarea.length === 0) {
-        toast("Debes agregar al menos un criterio a la rúbrica o desactivarla.", "error");
-        return;
-      }
-      for (const crit of criteriosRubricaTarea) {
-        if (!crit.nombre.trim()) {
-          toast("Todos los criterios de la rúbrica deben tener nombre.", "error");
-          return;
-        }
-        if (Number(crit.puntajeMaximo) <= 0) {
-          toast("El puntaje máximo de cada criterio debe ser mayor a 0.", "error");
-          return;
-        }
-      }
-      const sumRubrica = criteriosRubricaTarea.reduce((acc, c) => acc + Number(c.puntajeMaximo || 0), 0);
-      if (sumRubrica > Number(puntajeMax)) {
-        toast(`La suma de los criterios de la rúbrica (${sumRubrica} pts) supera el puntaje máximo de la tarea (${puntajeMax} pts).`, "error");
-        return;
-      }
-    }
 
     try {
       setCreandoTarea(true);
@@ -185,16 +143,6 @@ export default function CrearEditarTareaModal({
         puntajeMaximo: Number(puntajeMax) || 100,
         esGrupal: esGrupalTarea,
         visibleJurados,
-        rubrica: tieneRubricaTarea
-          ? criteriosRubricaTarea.map((c) => ({
-              id: c.id,
-              nombre: c.nombre.trim(),
-              descripcion: c.descripcion?.trim() || undefined,
-              puntajeMaximo: Number(c.puntajeMaximo),
-            }))
-          : tareaEditing
-          ? []
-          : null,
       };
 
       let updatedDetalle: TareaDTO | undefined = undefined;
@@ -508,133 +456,6 @@ export default function CrearEditarTareaModal({
               />
               <span className="w-9 h-5 bg-paper-sunken peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-accent border border-line" />
             </label>
-          </div>
-
-          {/* Rúbrica Pedagógica */}
-          <div className="p-3 bg-paper-sunken/60 rounded-xl border border-line space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <label className="font-bold text-ink block text-xs flex items-center gap-1.5 cursor-pointer">
-                  <Award className="w-4 h-4 text-accent" />
-                  Rúbrica de Evaluación Pedagógica
-                </label>
-                <p className="text-[10px] text-ink-faint mt-0.5">
-                  Define criterios específicos con puntajes parciales para evaluación SpeedGrader.
-                </p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  checked={tieneRubricaTarea}
-                  onChange={(e) => {
-                    const activar = e.target.checked;
-                    setTieneRubricaTarea(activar);
-                    if (activar && criteriosRubricaTarea.length === 0) {
-                      setCriteriosRubricaTarea([
-                        { nombre: "Criterio 1", descripcion: "", puntajeMaximo: Math.round(puntajeMax / 2) || 50 },
-                        { nombre: "Criterio 2", descripcion: "", puntajeMaximo: puntajeMax - (Math.round(puntajeMax / 2) || 50) },
-                      ]);
-                    }
-                  }}
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 bg-paper-sunken peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-accent border border-line"></div>
-              </label>
-            </div>
-
-            {tieneRubricaTarea && (
-              <div className="space-y-3 pt-2 border-t border-line">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-ink">Criterios definidos ({criteriosRubricaTarea.length})</span>
-                  {(() => {
-                    const suma = criteriosRubricaTarea.reduce((acc, c) => acc + (Number(c.puntajeMaximo) || 0), 0);
-                    const excede = suma > Number(puntajeMax);
-                    return (
-                      <span className={`font-bold ${excede ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`}>
-                        Total rúbrica: {suma} / {puntajeMax} pts {excede ? "⚠️ (Excede el máximo)" : ""}
-                      </span>
-                    );
-                  })()}
-                </div>
-
-                <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1">
-                  {criteriosRubricaTarea.map((crit, idx) => (
-                    <div key={idx} className="p-2.5 bg-paper rounded-xl border border-line space-y-2">
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          required
-                          placeholder={`Nombre del criterio #${idx + 1}`}
-                          value={crit.nombre}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setCriteriosRubricaTarea((prev) =>
-                              prev.map((c, i) => (i === idx ? { ...c, nombre: val } : c))
-                            );
-                          }}
-                          className="flex-1 px-2.5 py-1.5 bg-paper-sunken border border-line rounded-lg text-xs text-ink focus:outline-none focus:border-accent"
-                        />
-                        <div className="flex items-center gap-1 shrink-0">
-                          <input
-                            type="number"
-                            min={1}
-                            max={puntajeMax}
-                            required
-                            placeholder="Pts"
-                            value={crit.puntajeMaximo}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setCriteriosRubricaTarea((prev) =>
-                                prev.map((c, i) => (i === idx ? { ...c, puntajeMaximo: val } : c))
-                              );
-                            }}
-                            className="w-16 px-2 py-1.5 bg-paper-sunken border border-line rounded-lg text-xs font-bold text-center text-ink focus:outline-none focus:border-accent"
-                          />
-                          <span className="text-[10px] text-ink-faint font-semibold">pts</span>
-                        </div>
-                        {criteriosRubricaTarea.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCriteriosRubricaTarea((prev) => prev.filter((_, i) => i !== idx));
-                            }}
-                            className="p-1.5 text-ink-faint hover:text-rose-600 transition-colors"
-                            title="Eliminar criterio"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                      <input
-                        type="text"
-                        placeholder="Descripción u orientación de evaluación (opcional)..."
-                        value={crit.descripcion || ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setCriteriosRubricaTarea((prev) =>
-                            prev.map((c, i) => (i === idx ? { ...c, descripcion: val } : c))
-                          );
-                        }}
-                        className="w-full px-2.5 py-1 bg-paper-sunken/60 border border-line rounded-lg text-[11px] text-ink-soft focus:outline-none focus:border-accent"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCriteriosRubricaTarea((prev) => [
-                      ...prev,
-                      { nombre: `Criterio #${prev.length + 1}`, descripcion: "", puntajeMaximo: 10 },
-                    ]);
-                  }}
-                  className="w-full py-1.5 border border-dashed border-line hover:border-accent rounded-xl text-xs font-semibold text-ink-soft hover:text-accent flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <PlusCircle className="w-3.5 h-3.5" /> Agregar Criterio a la Rúbrica
-                </button>
-              </div>
-            )}
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">

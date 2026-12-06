@@ -37,7 +37,6 @@ public class TareaRequest {
 
     private Long moduloId;
 
-    private Boolean documentoColaborativoHabilitado;
     private boolean esGrupal;
     private Long actividadGrupoId;
 
@@ -58,14 +57,6 @@ public class TareaRequest {
 
     public void setModuloId(Long moduloId) {
         this.moduloId = moduloId;
-    }
-
-    public Boolean getDocumentoColaborativoHabilitado() {
-        return documentoColaborativoHabilitado;
-    }
-
-    public void setDocumentoColaborativoHabilitado(Boolean documentoColaborativoHabilitado) {
-        this.documentoColaborativoHabilitado = documentoColaborativoHabilitado;
     }
 
     public Long getConvocatoriaId() {
@@ -181,14 +172,4 @@ public class TareaRequest {
         this.actividadGrupoId = actividadGrupoId;
     }
 
-    // ---- Mejoras: rubrica editable (null = no tocar; [] = borrar) ----
-    private java.util.List<MejorasDTOs.CriterioRequest> rubrica;
-
-    public java.util.List<MejorasDTOs.CriterioRequest> getRubrica() {
-        return rubrica;
-    }
-
-    public void setRubrica(java.util.List<MejorasDTOs.CriterioRequest> rubrica) {
-        this.rubrica = rubrica;
-    }
 }

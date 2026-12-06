@@ -43,9 +43,6 @@ public class User {
     @Column(name = "descripcion", columnDefinition = "TEXT")
     private String descripcion;
 
-    @Column(name = "ocultar_cursos")
-    private Boolean ocultarCursos = false;
-
     @Column(name = "fcm_token", length = 500)
     private String fcmToken;
 
@@ -166,14 +163,6 @@ public class User {
 
     public void setDescripcion(String descripcion) {
         this.descripcion = descripcion;
-    }
-
-    public Boolean getOcultarCursos() {
-        return ocultarCursos != null ? ocultarCursos : false;
-    }
-
-    public void setOcultarCursos(Boolean ocultarCursos) {
-        this.ocultarCursos = ocultarCursos;
     }
 
     public String getFcmToken() {

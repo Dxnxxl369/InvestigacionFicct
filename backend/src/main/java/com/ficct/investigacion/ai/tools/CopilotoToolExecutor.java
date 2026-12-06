@@ -118,7 +118,6 @@ public class CopilotoToolExecutor {
                 case "consultar_convocatorias" -> convocatoriasConsultaHandler.ejecutar(args, user);
                 case "gestionar_plantilla_tarea" -> plantillasFechasHandler.ejecutar(args, user, response);
                 case "consultar_plantillas" -> plantillasGestionHandler.consultar(args);
-                case "asignar_plantilla_a_eventos" -> plantillasGestionHandler.asignarAEventos(args, user, response);
                 case "gestionar_plantilla_estructura" -> plantillasGestionHandler.gestionarEstructura(args, user, response);
                 case "gestionar_grupos" -> gruposEquiposHandler.ejecutar(args, user, rutaActual, response);
                 case "gestionar_inscripciones" -> inscripcionesHandler.ejecutar(args, user, rutaActual, response);

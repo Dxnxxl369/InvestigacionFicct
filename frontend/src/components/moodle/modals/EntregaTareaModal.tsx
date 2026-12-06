@@ -55,6 +55,7 @@ export default function EntregaTareaModal({
   const [archivoEntregaOriginalName, setArchivoEntregaOriginalName] = useState("");
   const [archivoEntregaTamano, setArchivoEntregaTamano] = useState(0);
   const [archivoEntregaPrevioUrl, setArchivoEntregaPrevioUrl] = useState("");
+  const [archivoPrevioQuitado, setArchivoPrevioQuitado] = useState(false);
   const [comentarioEstudiante, setComentarioEstudiante] = useState("");
 
   const [isDraggingEntrega, setIsDraggingEntrega] = useState(false);
@@ -81,6 +82,7 @@ export default function EntregaTareaModal({
     setArchivosEntregaFiles([]);
     setArchivoEntregaFile(null);
     setArchivoEntregaTamano(0);
+    setArchivoPrevioQuitado(false);
     setErrorValidacionArchivo(null);
     setEditandoNombreArchivo(false);
   }, [tarea]);
@@ -117,7 +119,7 @@ export default function EntregaTareaModal({
     setArchivoEntregaTamano(totalSize);
     const names = combinados.map((f) => f.name).join(", ");
     setArchivoEntregaOriginalName(names);
-    if (!nombreArchivoEntrega.trim()) {
+    if (!nombreArchivoEntrega.trim() || (archivosEntregaFiles.length === 0 && archivoEntregaPrevioUrl)) {
       setNombreArchivoEntrega(names);
     }
     return true;
@@ -138,6 +140,25 @@ export default function EntregaTareaModal({
       setNombreArchivoEntrega(names);
       setArchivoEntregaOriginalName(names);
     }
+  };
+
+  const quitarArchivoPrevio = () => {
+    setArchivoEntregaPrevioUrl("");
+    setNombreArchivoEntrega("");
+    setArchivoEntregaOriginalName("");
+    setArchivoPrevioQuitado(true);
+    setErrorValidacionArchivo(null);
+  };
+
+  const restaurarArchivoPrevio = () => {
+    setArchivoEntregaPrevioUrl(tarea.miEntrega?.archivoUrl || "");
+    setNombreArchivoEntrega(tarea.miEntrega?.nombreArchivo || "");
+    setArchivoEntregaOriginalName(tarea.miEntrega?.nombreArchivo || "");
+    setArchivosEntregaFiles([]);
+    setArchivoEntregaFile(null);
+    setArchivoEntregaTamano(0);
+    setArchivoPrevioQuitado(false);
+    setErrorValidacionArchivo(null);
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -386,13 +407,21 @@ export default function EntregaTareaModal({
             {archivoEntregaPrevioUrl && (
               <div className="flex items-center justify-between gap-2 pt-1 border-t border-emerald-200 text-ink">
                 <div className="flex items-center gap-2 min-w-0">
-                  {renderArchivoIcon(nombreArchivoEntrega || "archivo_anterior.pdf", "w-4 h-4")}
-                  <span className="truncate font-medium">{nombreArchivoEntrega || "Archivo registrado"}</span>
+                  {renderArchivoIcon(tarea.miEntrega.nombreArchivo || "archivo_anterior.pdf", "w-4 h-4")}
+                  <span className="truncate font-medium">{tarea.miEntrega.nombreArchivo || "Archivo registrado"}</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setArchivoAVisualizar({ url: archivoEntregaPrevioUrl, nombre: nombreArchivoEntrega })}
+                    onClick={quitarArchivoPrevio}
+                    className="px-2.5 py-1 bg-white hover:bg-red-50 text-red-700 border border-red-200 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                    title="Quitar el archivo anterior para subir uno nuevo"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Quitar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setArchivoAVisualizar({ url: archivoEntregaPrevioUrl, nombre: tarea.miEntrega?.nombreArchivo })}
                     className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" /> Ver
@@ -408,11 +437,19 @@ export default function EntregaTareaModal({
                 </div>
               </div>
             )}
-            <p className="text-[10px] text-emerald-700">
+            {archivoPrevioQuitado && (
+              <div className="flex items-center justify-between gap-2 text-[10px] text-amber-800">
+                <span>{archivosEntregaFiles.length > 0 ? "El archivo anterior se reemplazará al guardar." : "Selecciona un archivo nuevo para reemplazar el anterior."}</span>
+                <button type="button" onClick={restaurarArchivoPrevio} className="font-semibold underline cursor-pointer shrink-0">
+                  Deshacer
+                </button>
+              </div>
+            )}
+            {!archivoPrevioQuitado && <p className="text-[10px] text-emerald-700">
               {tarea.esGrupal || tarea.miEntrega.esGrupal
                 ? "Puedes adjuntar un nuevo archivo para actualizar la entrega de todo el equipo."
                 : "Puedes adjuntar un nuevo archivo a continuación para reemplazar tu entrega o actualizar comentarios."}
-            </p>
+            </p>}
           </div>
         )}
 

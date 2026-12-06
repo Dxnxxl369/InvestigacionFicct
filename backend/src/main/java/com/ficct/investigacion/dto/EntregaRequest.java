@@ -2,8 +2,6 @@ package com.ficct.investigacion.dto;
 
 public class EntregaRequest {
 
-    private Long documentoId; // Opcional: vincula un documento creado en la plataforma
-
     private String nombreArchivo; // Nombre del archivo subido o entregado
 
     private String archivoUrl; // URL del archivo o hash
@@ -25,14 +23,6 @@ public class EntregaRequest {
 
     public void setGrupoId(Long grupoId) {
         this.grupoId = grupoId;
-    }
-
-    public Long getDocumentoId() {
-        return documentoId;
-    }
-
-    public void setDocumentoId(Long documentoId) {
-        this.documentoId = documentoId;
     }
 
     public String getNombreArchivo() {

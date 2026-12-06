@@ -36,7 +36,7 @@ public class CopilotoToolRegistry {
                     "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "navegar_a",
                     "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "gestionar_convocatoria",
                     "gestionar_plantilla_tarea", "consultar_plantillas",
-                    "asignar_plantilla_a_eventos", "gestionar_plantilla_estructura",
+                    "gestionar_plantilla_estructura",
                     "gestionar_grupos",
                     "gestionar_inscripciones", "seguimiento_y_notas",
                     "jurados_y_resumen_pdf", "gestionar_usuarios_admin",
@@ -52,7 +52,7 @@ public class CopilotoToolRegistry {
 
         Set<String> ramaTools = switch (rama) {
             case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "seguimiento_y_notas", "navegar_a");
-            case "PLANTILLAS" -> Set.of("consultar_plantillas", "asignar_plantilla_a_eventos", "gestionar_plantilla_estructura", "gestionar_plantilla_tarea", "navegar_a");
+            case "PLANTILLAS" -> Set.of("consultar_plantillas", "gestionar_plantilla_estructura", "gestionar_plantilla_tarea", "navegar_a");
             case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "consultar_convocatorias", "gestionar_convocatoria", "marcar_tarea_biblioteca", "consultar_plantillas", "abrir_agente_convocatorias", "navegar_a");
             case "GRUPOS_INSCRIPCIONES" -> Set.of("gestionar_grupos", "gestionar_inscripciones", "navegar_a");
             case "JURADOS_REPORTES" -> Set.of("jurados_y_resumen_pdf", "generar_reporte_pdf", "seguimiento_y_notas", "consultar_mis_aulas_y_pendientes", "navegar_a");
@@ -144,26 +144,14 @@ public class CopilotoToolRegistry {
                         )),
 
                 tool("consultar_plantillas",
-                        "Lista las plantillas globales existentes, sus tareas exactas y su orden de asignación. Si se pasa tipoConvocatoria (FERIA, HACKATHON, CONCURSO, INVESTIGACION), devuelve cuáles están asignadas en orden (1, 2...) y cuáles NO están asignadas.",
+                        "Lista las plantillas existentes y sus tareas exactas para que el usuario pueda elegir una al crear una convocatoria.",
                         List.of(),
                         Map.of(
-                                "plantillaNombre", Map.of("type", "string"),
-                                "tipoConvocatoria", Map.of("type", "string", "enum", List.of("FERIA", "HACKATHON", "CONCURSO", "INVESTIGACION"))
-                        )),
-
-                tool("asignar_plantilla_a_eventos",
-                        "Habilita, agrega, asigna o ordena una plantilla dentro de categorías globales (FERIA, HACKATHON, CONCURSO, INVESTIGACION) o en eventos específicos por nombre propio (solo ADMIN).",
-                        List.of("plantillaNombre", "accion"),
-                        Map.of(
-                                "plantillaNombre", Map.of("type", "string", "description", "Nombre de la plantilla, ej. Presentación final"),
-                                "accion", Map.of("type", "string", "enum", List.of("HABILITAR", "DESHABILITAR")),
-                                "tipos", Map.of("type", "array", "items", Map.of("type", "string"), "description", "Usa FERIA, HACKATHON, CONCURSO o INVESTIGACION cuando pidan agregar/habilitar en una categoría."),
-                                "orden", Map.of("type", "integer", "description", "Posición/orden 1-based opcional en la categoría (ej. 1 para primera posición)."),
-                                "eventoNombre", Map.of("type", "string", "description", "SOLO usar si dan el título propio de una convocatoria específica (ej. ExpoFICCT). NUNCA poner aquí el nombre de la plantilla ni 'todas'.")
+                                "plantillaNombre", Map.of("type", "string")
                         )),
 
                 tool("gestionar_plantilla_estructura",
-                        "Crea, renombra o elimina una plantilla, o agrega/elimina una TAREA dentro de una plantilla (solo ADMIN). NUNCA usar para asignar una plantilla a FERIA/HACKATHON/CONCURSO.",
+                        "Crea, renombra o elimina una plantilla, o agrega/elimina una TAREA dentro de una plantilla (solo ADMIN).",
                         List.of("accion", "plantillaNombre"),
                         Map.of(
                                 "accion", Map.of("type", "string", "enum", List.of("CREAR_PLANTILLA", "RENOMBRAR_PLANTILLA", "ELIMINAR_PLANTILLA", "AGREGAR_TAREA", "ELIMINAR_TAREA")),
