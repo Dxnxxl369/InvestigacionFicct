@@ -181,7 +181,8 @@ class _ConvocatoriasScreenState extends State<ConvocatoriasScreen> {
         (_currentUser!.rol == 'ADMIN' || _currentUser!.rol == 'DOCENTE');
 
     final filtered = _convocatorias.where((c) {
-      // Estudiantes y público general solo deben ver convocatorias PUBLICADAS
+      // Solo ADMIN puede ver convocatorias en BORRADOR; ESTUDIANTE y JURADO solo PUBLICADAS
+      if (!isAdmin && c.estado == 'BORRADOR') return false;
       if (!isDocenteOAdmin && c.estado != 'PUBLICADA') return false;
       if (_searchQuery.trim().isEmpty) return true;
       final q = _searchQuery.toLowerCase();

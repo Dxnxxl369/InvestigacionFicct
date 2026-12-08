@@ -129,6 +129,8 @@ public class CopilotoToolExecutor {
                 case "gestionar_notificaciones" -> notificacionesHandler.ejecutar(args, user);
                 case "generar_reporte_pdf" -> ejecutarGenerarReportePdf(args, user, response);
                 case "proponer_crear_convocatoria" -> ejecutarProponerCrearConvocatoria(args, user, draftConvocatoria, response);
+                case "editar_convocatoria" -> ejecutarEditarConvocatoria(args, user, response);
+                case "duplicar_convocatoria" -> ejecutarDuplicarConvocatoria(args, user, response);
                 case "abrir_agente_convocatorias" -> ejecutarAbrirAgente(args, user, response);
                 default -> "{\"ok\":false,\"error\":\"Herramienta desconocida\"}";
             };
@@ -495,6 +497,90 @@ public class CopilotoToolExecutor {
                 "ok", true,
                 "borradorActualizado", merged
         ));
+    }
+
+    private String ejecutarEditarConvocatoria(JsonNode args, User user, CopilotoResponse response) throws Exception {
+        if (user.getRol() != Rol.ADMIN && user.getRol() != Rol.DOCENTE) {
+            return "{\"ok\":false,\"error\":\"Solo Docentes y Administradores pueden editar convocatorias.\"}";
+        }
+        String tituloActual = normalizar(args.path("tituloActual").asText(""));
+        if (tituloActual.isBlank()) {
+            return "{\"ok\":false,\"error\":\"Indica el título de la convocatoria que deseas editar.\"}";
+        }
+        List<ConvocatoriaDTO> lista = user.getRol() == Rol.ADMIN
+                ? convocatoriaService.listarAdmin()
+                : convocatoriaService.listarMisAreas(user.getEmail());
+        ConvocatoriaDTO match = lista.stream()
+                .filter(c -> normalizar(c.getTitulo()).contains(tituloActual))
+                .findFirst().orElse(null);
+        if (match == null) {
+            return "{\"ok\":false,\"error\":\"No encontré ninguna convocatoria con ese título.\"}";
+        }
+
+        Map<String, Object> datos = new LinkedHashMap<>();
+        datos.put("titulo", args.hasNonNull("nuevoTitulo") && !args.get("nuevoTitulo").asText("").isBlank() ? args.get("nuevoTitulo").asText().trim() : match.getTitulo());
+        datos.put("descripcion", args.hasNonNull("descripcion") && !args.get("descripcion").asText("").isBlank() ? args.get("descripcion").asText().trim() : match.getDescripcion());
+        datos.put("fechaCierre", args.hasNonNull("fechaCierre") && !args.get("fechaCierre").asText("").isBlank() ? args.get("fechaCierre").asText().trim() : (match.getFechaCierre() != null ? match.getFechaCierre().toString() : ""));
+        datos.put("tamanoEquipo", args.hasNonNull("tamanoEquipo") && !args.get("tamanoEquipo").asText("").isBlank() ? args.get("tamanoEquipo").asText().trim() : (match.getTamanoEquipo() != null ? match.getTamanoEquipo() : ""));
+        datos.put("modalidadInscripcion", args.hasNonNull("modalidadInscripcion") && !args.get("modalidadInscripcion").asText("").isBlank() ? args.get("modalidadInscripcion").asText().trim() : (match.getModalidadInscripcion() != null ? match.getModalidadInscripcion().name() : "GRUPAL"));
+        datos.put("tipo", match.getTipo() != null ? match.getTipo().name() : "FERIA");
+
+        ConfirmacionPendiente conf = new ConfirmacionPendiente();
+        conf.setTipoAccion("EDITAR_CONVOCATORIA");
+        conf.setTargetId(match.getId());
+        conf.setTitulo("Editar convocatoria: " + match.getTitulo());
+        conf.setDetalle("Confirma los nuevos datos antes de guardar:");
+        conf.setDatosConvocatoria(datos);
+
+        response.setAccion("CONFIRMAR_ACCION");
+        response.setConfirmacionPendiente(conf);
+        return objectMapper.writeValueAsString(Map.of("ok", true, "requiereConfirmacion", true, "convocatoria", match.getTitulo(), "cambios", datos));
+    }
+
+    private String ejecutarDuplicarConvocatoria(JsonNode args, User user, CopilotoResponse response) throws Exception {
+        if (user.getRol() != Rol.ADMIN && user.getRol() != Rol.DOCENTE) {
+            return "{\"ok\":false,\"error\":\"Solo Docentes y Administradores pueden duplicar convocatorias.\"}";
+        }
+        String tituloOrigen = normalizar(args.path("tituloOrigen").asText(""));
+        if (tituloOrigen.isBlank()) {
+            return "{\"ok\":false,\"error\":\"Indica el título de la convocatoria que deseas duplicar.\"}";
+        }
+        List<ConvocatoriaDTO> lista = user.getRol() == Rol.ADMIN
+                ? convocatoriaService.listarAdmin()
+                : convocatoriaService.listarMisAreas(user.getEmail());
+        ConvocatoriaDTO match = lista.stream()
+                .filter(c -> normalizar(c.getTitulo()).contains(tituloOrigen))
+                .findFirst().orElse(null);
+        if (match == null) {
+            return "{\"ok\":false,\"error\":\"No encontré ninguna convocatoria con ese título.\"}";
+        }
+
+        String nuevoTitulo = args.hasNonNull("nuevoTitulo") && !args.get("nuevoTitulo").asText("").isBlank()
+                ? args.get("nuevoTitulo").asText().trim()
+                : match.getTitulo() + " (Copia)";
+        String fechaCierre = args.hasNonNull("fechaCierre") && !args.get("fechaCierre").asText("").isBlank()
+                ? args.get("fechaCierre").asText().trim()
+                : "";
+
+        Map<String, Object> datos = new LinkedHashMap<>();
+        datos.put("titulo", nuevoTitulo);
+        datos.put("descripcion", match.getDescripcion() != null ? match.getDescripcion() : "Convocatoria académica FICCT");
+        datos.put("tipo", match.getTipo() != null ? match.getTipo().name() : "FERIA");
+        datos.put("modalidadInscripcion", match.getModalidadInscripcion() != null ? match.getModalidadInscripcion().name() : "GRUPAL");
+        if (!fechaCierre.isBlank()) datos.put("fechaCierre", fechaCierre);
+        if (match.getTamanoEquipo() != null) datos.put("tamanoEquipo", match.getTamanoEquipo());
+        datos.put("estadoDestino", "BORRADOR");
+
+        ConfirmacionPendiente conf = new ConfirmacionPendiente();
+        conf.setTipoAccion("CREAR_CONVOCATORIA");
+        conf.setTargetId(0L);
+        conf.setTitulo("Duplicar convocatoria en BORRADOR");
+        conf.setDetalle("Se clonará \"" + match.getTitulo() + "\" como nuevo borrador:");
+        conf.setDatosConvocatoria(datos);
+
+        response.setAccion("CONFIRMAR_ACCION");
+        response.setConfirmacionPendiente(conf);
+        return objectMapper.writeValueAsString(Map.of("ok", true, "requiereConfirmacion", true, "origen", match.getTitulo(), "nuevoTitulo", nuevoTitulo));
     }
 
     private String ejecutarAbrirAgente(JsonNode args, User user, CopilotoResponse response) {

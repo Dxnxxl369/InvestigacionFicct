@@ -30,8 +30,16 @@ public class ConvocatoriaController {
      * Listar todas las convocatorias para el panel interno
      */
     @GetMapping("/admin")
-    public ResponseEntity<List<ConvocatoriaDTO>> listarAdmin() {
-        return ResponseEntity.ok(convocatoriaService.listarAdmin());
+    public ResponseEntity<List<ConvocatoriaDTO>> listarAdmin(@AuthenticationPrincipal UserDetails userDetails) {
+        boolean esAdmin = userDetails != null && userDetails.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        List<ConvocatoriaDTO> lista = convocatoriaService.listarAdmin();
+        if (!esAdmin) {
+            lista = lista.stream()
+                    .filter(c -> c.getEstado() != EstadoConvocatoria.BORRADOR)
+                    .toList();
+        }
+        return ResponseEntity.ok(lista);
     }
 
     /**

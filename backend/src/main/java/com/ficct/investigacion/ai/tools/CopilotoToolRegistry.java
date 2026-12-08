@@ -30,7 +30,8 @@ public class CopilotoToolRegistry {
                     "gestionar_grupos", "gestionar_inscripciones",
                     "seguimiento_y_notas", "jurados_y_resumen_pdf",
                     "buscar_biblioteca", "gestionar_notificaciones",
-                    "generar_reporte_pdf", "abrir_agente_convocatorias", "proponer_crear_convocatoria"
+                    "generar_reporte_pdf", "abrir_agente_convocatorias", "proponer_crear_convocatoria",
+                    "editar_convocatoria", "duplicar_convocatoria"
             );
             case ADMIN -> Set.of(
                     "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "navegar_a",
@@ -41,7 +42,8 @@ public class CopilotoToolRegistry {
                     "gestionar_inscripciones", "seguimiento_y_notas",
                     "jurados_y_resumen_pdf", "gestionar_usuarios_admin",
                     "buscar_biblioteca", "gestionar_notificaciones",
-                    "generar_reporte_pdf", "abrir_agente_convocatorias", "proponer_crear_convocatoria"
+                    "generar_reporte_pdf", "abrir_agente_convocatorias", "proponer_crear_convocatoria",
+                    "editar_convocatoria", "duplicar_convocatoria"
             );
         };
 
@@ -53,7 +55,7 @@ public class CopilotoToolRegistry {
         Set<String> ramaTools = switch (rama) {
             case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "seguimiento_y_notas", "navegar_a");
             case "PLANTILLAS" -> Set.of("consultar_plantillas", "asignar_plantilla_a_eventos", "gestionar_plantilla_estructura", "gestionar_plantilla_tarea", "navegar_a");
-            case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "consultar_convocatorias", "gestionar_convocatoria", "marcar_tarea_biblioteca", "consultar_plantillas", "abrir_agente_convocatorias", "navegar_a");
+            case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "editar_convocatoria", "duplicar_convocatoria", "consultar_convocatorias", "gestionar_convocatoria", "marcar_tarea_biblioteca", "consultar_plantillas", "abrir_agente_convocatorias", "navegar_a");
             case "GRUPOS_INSCRIPCIONES" -> Set.of("gestionar_grupos", "gestionar_inscripciones", "navegar_a");
             case "JURADOS_REPORTES" -> Set.of("jurados_y_resumen_pdf", "generar_reporte_pdf", "seguimiento_y_notas", "consultar_mis_aulas_y_pendientes", "navegar_a");
             default -> Set.of("buscar_biblioteca", "gestionar_notificaciones", "gestionar_usuarios_admin", "navegar_a");
@@ -122,13 +124,34 @@ public class CopilotoToolRegistry {
                         )),
 
                 tool("gestionar_convocatoria",
-                        "Busca una o varias convocatorias (individual o en lote, ej. todas las FERIAS en borrador) y prepara una tarjeta de confirmación para cambiarles el estado.",
+                        "Cambia el estado de una o varias convocatorias en lote (ej. pasar convocatorias de tipo INVESTIGACION, FERIA, HACKATHON o CONCURSO de PUBLICADA a BORRADOR, PUBLICADA, FINALIZADA o ARCHIVADA) con confirmación HITL.",
                         List.of("nuevoEstado"),
                         Map.of(
                                 "nuevoEstado", Map.of("type", "string", "enum", List.of("BORRADOR", "PUBLICADA", "FINALIZADA", "ARCHIVADA")),
                                 "tipoConvocatoria", Map.of("type", "string", "enum", List.of("FERIA", "HACKATHON", "CONCURSO", "INVESTIGACION", "TODAS")),
                                 "estadoActual", Map.of("type", "string", "enum", List.of("BORRADOR", "PUBLICADA", "FINALIZADA")),
                                 "titulo", Map.of("type", "string")
+                        )),
+
+                tool("editar_convocatoria",
+                        "Edita título, descripción, fecha de cierre, modalidad o tamaño de equipo de una convocatoria existente, preparando tarjeta HITL para confirmar (solo ADMIN o DOCENTE).",
+                        List.of("tituloActual"),
+                        Map.of(
+                                "tituloActual", Map.of("type", "string"),
+                                "nuevoTitulo", Map.of("type", "string"),
+                                "descripcion", Map.of("type", "string"),
+                                "fechaCierre", Map.of("type", "string", "description", "Formato YYYY-MM-DD"),
+                                "tamanoEquipo", Map.of("type", "string"),
+                                "modalidadInscripcion", Map.of("type", "string", "enum", List.of("INDIVIDUAL", "GRUPAL"))
+                        )),
+
+                tool("duplicar_convocatoria",
+                        "Clona una convocatoria existente en estado BORRADOR con un nuevo título opcional y fecha de cierre opcional para una nueva gestión, con confirmación HITL (solo ADMIN o DOCENTE).",
+                        List.of("tituloOrigen"),
+                        Map.of(
+                                "tituloOrigen", Map.of("type", "string"),
+                                "nuevoTitulo", Map.of("type", "string"),
+                                "fechaCierre", Map.of("type", "string", "description", "Formato YYYY-MM-DD")
                         )),
 
                 tool("gestionar_plantilla_tarea",

@@ -384,6 +384,36 @@ public class CopilotoConfirmacionService {
                     resp.setMensaje("Rol de " + target.getNombreCompleto() + " actualizado a " + target.getRol().name() + ".");
                 }
             }
+            case "EDITAR_CONVOCATORIA" -> {
+                Convocatoria conv = convocatoriaRepository.findById(req.getTargetId())
+                        .orElseThrow(() -> new IllegalArgumentException("Convocatoria no encontrada."));
+                Map<String, Object> d = req.getDatosConvocatoria() != null ? req.getDatosConvocatoria() : Map.of();
+                if (d.get("titulo") != null && !String.valueOf(d.get("titulo")).isBlank()) {
+                    conv.setTitulo(String.valueOf(d.get("titulo")).trim());
+                }
+                if (d.get("descripcion") != null && !String.valueOf(d.get("descripcion")).isBlank()) {
+                    conv.setDescripcion(String.valueOf(d.get("descripcion")).trim());
+                }
+                if (d.get("fechaCierre") != null && !String.valueOf(d.get("fechaCierre")).isBlank()) {
+                    try {
+                        String fc = String.valueOf(d.get("fechaCierre")).trim();
+                        conv.setFechaCierre(LocalDate.parse(fc.length() >= 10 ? fc.substring(0, 10) : fc));
+                    } catch (Exception ignored) {}
+                }
+                if (d.get("tamanoEquipo") != null && !String.valueOf(d.get("tamanoEquipo")).isBlank()) {
+                    conv.setTamanoEquipo(String.valueOf(d.get("tamanoEquipo")).trim());
+                }
+                if (d.get("modalidadInscripcion") != null) {
+                    try {
+                        conv.setModalidadInscripcion(ModalidadInscripcion.valueOf(String.valueOf(d.get("modalidadInscripcion")).toUpperCase()));
+                    } catch (Exception ignored) {}
+                }
+                if (d.get("imagenPortada") != null && !String.valueOf(d.get("imagenPortada")).isBlank()) {
+                    conv.setImagenPortada(String.valueOf(d.get("imagenPortada")).trim());
+                }
+                convocatoriaRepository.save(conv);
+                resp.setMensaje("Convocatoria \"" + conv.getTitulo() + "\" actualizada correctamente.");
+            }
             case "CREAR_CONVOCATORIA" -> {
                 Map<String, Object> d = req.getDatosConvocatoria() != null ? req.getDatosConvocatoria() : Map.of();
                 String titulo = String.valueOf(d.getOrDefault("titulo", "Nueva Convocatoria FICCT")).trim();
@@ -420,6 +450,9 @@ public class CopilotoConfirmacionService {
                 }
                 if (d.get("maxIntegrantesFeria") instanceof Number n && n.intValue() > 0) {
                     cr.setMaxIntegrantesFeria(n.intValue());
+                }
+                if (d.get("imagenPortada") != null && !String.valueOf(d.get("imagenPortada")).isBlank()) {
+                    cr.setImagenPortada(String.valueOf(d.get("imagenPortada")).trim());
                 }
                 if (d.get("requisitos") instanceof List<?> reqList) {
                     List<String> reqs = new ArrayList<>();

@@ -31,6 +31,7 @@ public class ConvocatoriasConsultaHandler {
         TipoConvocatoria tipoFiltro = parseTipo(tipoRaw).orElse(null);
         EstadoConvocatoria estadoFiltro = parseEstado(estadoRaw).orElse(null);
         boolean soloPublicadas = user.getRol() == Rol.ESTUDIANTE || user.getRol() == Rol.JURADO;
+        boolean puedeVerBorradores = user.getRol() == Rol.ADMIN;
 
         List<Convocatoria> todas = convocatoriaRepository.findAll();
         List<Map<String, Object>> filtradas = new ArrayList<>();
@@ -39,6 +40,9 @@ public class ConvocatoriasConsultaHandler {
 
         for (Convocatoria c : todas) {
             if (soloPublicadas && c.getEstado() != EstadoConvocatoria.PUBLICADA) {
+                continue;
+            }
+            if (!puedeVerBorradores && c.getEstado() == EstadoConvocatoria.BORRADOR) {
                 continue;
             }
             if (tipoFiltro != null && c.getTipo() != tipoFiltro) {

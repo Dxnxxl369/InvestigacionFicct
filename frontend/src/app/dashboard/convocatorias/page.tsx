@@ -62,8 +62,12 @@ export default function ConvocatoriasListPage() {
         user ? api.getMisAreas().catch(() => []) : Promise.resolve([]),
       ]);
 
-      setConvocatorias(data);
-      setFiltered(data);
+      const visibleData = user.rol === "ADMIN"
+        ? data
+        : data.filter((c) => c.estado !== "BORRADOR");
+
+      setConvocatorias(visibleData);
+      setFiltered(visibleData);
       setError(null);
 
       const map: Record<number, ConvocatoriaDTO> = {};
@@ -283,7 +287,7 @@ export default function ConvocatoriasListPage() {
             >
               <option value="TODAS">Todos los estados</option>
               <option value="PUBLICADA">Publicadas</option>
-              <option value="BORRADOR">Borradores</option>
+              {esAdmin && <option value="BORRADOR">Borradores</option>}
               <option value="FINALIZADA">Finalizadas</option>
               <option value="ARCHIVADA">Archivadas</option>
             </select>

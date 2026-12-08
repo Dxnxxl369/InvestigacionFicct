@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +9,7 @@ import 'package:record/record.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_pdfview/flutter_pdfview.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
 import '../../services/api_service.dart';
 import '../../widgets/liquid_glass.dart';
@@ -41,6 +43,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   final AudioRecorder _recorder = AudioRecorder();
   final stt.SpeechToText _speech = stt.SpeechToText();
   final FlutterTts _tts = FlutterTts();
+  final ImagePicker _imagePicker = ImagePicker();
 
   late final AnimationController _micPulseCtrl;
   List<Map<String, dynamic>> _mensajes = [];
@@ -51,9 +54,12 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   bool _ttsActivo = true;
   String _vozPerfil = 'natural';
   Map<String, dynamic>? _activeConvocatoriaDraft;
+  Uint8List? _cachedCoverBytes;
+  String? _cachedCoverName;
 
   String get _cacheKey => 'copiloto_mobile_cache_${widget.userId ?? 0}';
   String get _draftKey => 'copiloto_mobile_conv_draft_${widget.userId ?? 0}';
+  String get _coverCacheKey => 'copiloto_mobile_cover_cache_${widget.userId ?? 0}';
 
   List<String> get _sugerencias {
     final ruta = widget.rutaActual.toLowerCase();
@@ -121,6 +127,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       final savedEnabled = prefs.getBool('copiloto_mobile_voice_enabled');
       final savedProfile = prefs.getString('copiloto_mobile_voice_profile');
       final savedDraft = prefs.getString(_draftKey);
+      final savedCover = prefs.getString(_coverCacheKey);
       if (!mounted) return;
       setState(() {
         if (savedEnabled != null) _ttsActivo = savedEnabled;
@@ -129,9 +136,141 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
           final parsed = jsonDecode(savedDraft);
           if (parsed is Map) _activeConvocatoriaDraft = Map<String, dynamic>.from(parsed);
         }
+        if (savedCover != null && savedCover.isNotEmpty) {
+          final parsedCover = jsonDecode(savedCover);
+          if (parsedCover is Map && parsedCover['b64'] != null) {
+            _cachedCoverBytes = base64Decode(parsedCover['b64'].toString());
+            _cachedCoverName = (parsedCover['name'] ?? 'portada.jpg').toString();
+          }
+        }
       });
       await _aplicarPerfilVoz(_vozPerfil);
     } catch (_) {}
+  }
+
+  Future<void> _limpiarPortadaCache() async {
+    setState(() {
+      _cachedCoverBytes = null;
+      _cachedCoverName = null;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_coverCacheKey);
+    } catch (_) {}
+  }
+
+  Future<void> _seleccionarPortada(ImageSource source) async {
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 80,
+        maxWidth: 1600,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final name = picked.name.isNotEmpty ? picked.name : 'portada.jpg';
+      if (!mounted) return;
+      setState(() {
+        _cachedCoverBytes = bytes;
+        _cachedCoverName = name;
+      });
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _coverCacheKey,
+          jsonEncode({'b64': base64Encode(bytes), 'name': name}),
+        );
+      } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo obtener la imagen: $e')),
+        );
+      }
+    }
+  }
+
+  void _abrirSubmodalPortada(
+    Color surfaceColor,
+    Color borderColor,
+    Color textColor,
+    Color faintColor,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: surfaceColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Portada de Convocatoria',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: textColor,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'La imagen se guarda en caché local hasta que publiques o guardes el borrador.',
+                style: TextStyle(fontSize: 11.5, color: faintColor),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: borderColor),
+                ),
+                leading: const Icon(Icons.camera_alt_rounded, color: AppTheme.accent),
+                title: Text('Abrir Cámara',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: textColor)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _seleccionarPortada(ImageSource.camera);
+                },
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: borderColor),
+                ),
+                leading: const Icon(Icons.photo_library_rounded, color: AppTheme.accent),
+                title: Text('Abrir Galería',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: textColor)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _seleccionarPortada(ImageSource.gallery);
+                },
+              ),
+              if (_cachedCoverBytes != null) ...[
+                const SizedBox(height: 8),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  tileColor: Colors.redAccent.withValues(alpha: 0.1),
+                  leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                  title: const Text('Quitar portada en caché',
+                      style: TextStyle(fontWeight: FontWeight.w700, color: Colors.redAccent)),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _limpiarPortadaCache();
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _aplicarPerfilVoz(String perfil) async {
@@ -542,7 +681,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   }
 
   Future<void> _confirmarAccion(
-      String msgId, Map<String, dynamic> conf) async {
+      String msgId, Map<String, dynamic> conf, {String? estadoOverride}) async {
     if (_cargando) return;
     List<int>? targetIds;
     if (conf['items'] is List && (conf['items'] as List).isNotEmpty) {
@@ -561,6 +700,28 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
 
     setState(() {
       _cargando = true;
+    });
+
+    Map<String, dynamic>? datosConvocatoriaFinal;
+    if (conf['datosConvocatoria'] is Map) {
+      datosConvocatoriaFinal = Map<String, dynamic>.from(conf['datosConvocatoria'] as Map);
+      if (estadoOverride != null) {
+        datosConvocatoriaFinal['estado'] = estadoOverride;
+      }
+      if ((conf['tipoAccion'] == 'CREAR_CONVOCATORIA' ||
+              conf['tipoAccion'] == 'EDITAR_CONVOCATORIA') &&
+          _cachedCoverBytes != null) {
+        final up = await ApiService.subirImagen(
+          _cachedCoverBytes!,
+          _cachedCoverName ?? 'portada.jpg',
+        );
+        if (up != null && up['url'] != null) {
+          datosConvocatoriaFinal['imagenPortada'] = up['url'].toString();
+        }
+      }
+    }
+
+    setState(() {
       for (final m in _mensajes) {
         if (m['id'] == msgId) m['confirmacionResuelta'] = true;
       }
@@ -576,11 +737,13 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       'fechaHabilitacion': conf['fechaHabilitacion'],
       'fechaEntrega': conf['fechaEntrega'],
       'fechaCorte': conf['fechaCorte'],
-      if (conf['datosConvocatoria'] != null) 'datosConvocatoria': conf['datosConvocatoria'],
+      if (datosConvocatoriaFinal != null) 'datosConvocatoria': datosConvocatoriaFinal,
     });
-    if (conf['tipoAccion'] == 'CREAR_CONVOCATORIA') {
+    if (conf['tipoAccion'] == 'CREAR_CONVOCATORIA' ||
+        conf['tipoAccion'] == 'EDITAR_CONVOCATORIA') {
       _activeConvocatoriaDraft = null;
       SharedPreferences.getInstance().then((prefs) => prefs.remove(_draftKey));
+      await _limpiarPortadaCache();
     }
 
     if (!mounted) return;
@@ -599,6 +762,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   void _cancelarAccion(String msgId) {
     _activeConvocatoriaDraft = null;
     SharedPreferences.getInstance().then((prefs) => prefs.remove(_draftKey));
+    _limpiarPortadaCache();
     setState(() {
       for (final m in _mensajes) {
         if (m['id'] == msgId) m['confirmacionResuelta'] = true;
@@ -966,11 +1130,50 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                               ? null
                               : Border.all(color: borderColor),
                         ),
-                        child: Text.rich(
-                          _formatearNegritas(
-                            (msg['content'] ?? '').toString(),
-                            isUser ? Colors.white : textColor,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SelectableText.rich(
+                              _formatearNegritas(
+                                (msg['content'] ?? '').toString(),
+                                isUser ? Colors.white : textColor,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            GestureDetector(
+                              onTap: () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                await Clipboard.setData(ClipboardData(text: (msg['content'] ?? '').toString()));
+                                if (!mounted) return;
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Mensaje copiado'),
+                                    duration: Duration(milliseconds: 1200),
+                                  ),
+                                );
+                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.copy_rounded,
+                                    size: 13,
+                                    color: isUser ? Colors.white70 : faintColor,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Copiar',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: isUser ? Colors.white70 : faintColor,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
 
@@ -1273,7 +1476,46 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                 ),
               ),
 
-            // Barra inferior de entrada + Microfono
+            // Chip de portada en cache lista para convocatoria
+            if (_cachedCoverBytes != null)
+              Container(
+                margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
+                ),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.memory(
+                        _cachedCoverBytes!,
+                        width: 28,
+                        height: 28,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Portada lista: ${_cachedCoverName ?? "imagen.jpg"}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: textColor),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.close_rounded, size: 16, color: Colors.redAccent),
+                      onPressed: _limpiarPortadaCache,
+                    ),
+                  ],
+                ),
+              ),
+
+            // Barra inferior de entrada + Camara + Microfono
             Container(
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
               decoration: BoxDecoration(
@@ -1282,6 +1524,38 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
               ),
               child: Row(
                 children: [
+                  Material(
+                    color: _cachedCoverBytes != null
+                        ? Colors.amber.withValues(alpha: 0.16)
+                        : bgColor,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: _cargando
+                          ? null
+                          : () => _abrirSubmodalPortada(
+                              surfaceColor, borderColor, textColor, faintColor),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: _cachedCoverBytes != null
+                                ? Colors.amber.shade600
+                                : borderColor,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.add_a_photo_outlined,
+                          color: _cachedCoverBytes != null
+                              ? Colors.amber.shade700
+                              : faintColor,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   AnimatedBuilder(
                     animation: _micPulseCtrl,
                     builder: (_, child) {
@@ -1458,35 +1732,228 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
             ),
           ],
 
-          if (conf['tipoAccion'] == 'CREAR_CONVOCATORIA' && conf['datosConvocatoria'] is Map) ...[
-            const SizedBox(height: 8),
+          if ((conf['tipoAccion'] == 'CREAR_CONVOCATORIA' || conf['tipoAccion'] == 'EDITAR_CONVOCATORIA') && conf['datosConvocatoria'] is Map) ...[
+            const SizedBox(height: 10),
             Builder(builder: (_) {
               final dc = conf['datosConvocatoria'] as Map;
-              Widget chip(String lbl, dynamic val) {
-                final txt = (val ?? '').toString().trim();
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: txt.isNotEmpty ? Colors.green.withValues(alpha: 0.12) : surfaceColor,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: txt.isNotEmpty ? Colors.green.withValues(alpha: 0.45) : borderColor),
-                  ),
-                  child: Text(
-                    '$lbl: ${txt.isNotEmpty ? txt : "Pendiente"}',
-                    style: TextStyle(fontSize: 11, color: textColor, fontWeight: txt.isNotEmpty ? FontWeight.w600 : FontWeight.w400),
-                  ),
-                );
+              void syncDraft() {
+                if (_activeConvocatoriaDraft != null) {
+                  _activeConvocatoriaDraft = Map<String, dynamic>.from(dc);
+                  SharedPreferences.getInstance().then((p) => p.setString(_draftKey, jsonEncode(_activeConvocatoriaDraft)));
+                }
+                _guardarCache();
               }
-              return Wrap(
-                spacing: 6,
-                runSpacing: 6,
+              const tipos = ['FERIA', 'HACKATHON', 'CONCURSO', 'INVESTIGACION'];
+              const modalidades = ['GRUPAL', 'INDIVIDUAL'];
+              final tipoActual = tipos.contains(dc['tipo']?.toString()) ? dc['tipo'].toString() : 'FERIA';
+              final modActual = modalidades.contains(dc['modalidadInscripcion']?.toString()) ? dc['modalidadInscripcion'].toString() : 'GRUPAL';
+              final fechaStr = (dc['fechaCierre'] ?? '').toString();
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  chip('Título', dc['titulo']),
-                  chip('Tipo', dc['tipo']),
-                  chip('Modalidad', dc['modalidadInscripcion']),
-                  chip('Cierre', dc['fechaCierre']),
-                  chip('Cupos/Equipo', dc['tamanoEquipo']),
-                  chip('Estado', dc['estadoDestino']),
+                  TextFormField(
+                    key: ValueKey('conv_${msgId}_titulo'),
+                    initialValue: (dc['titulo'] ?? '').toString(),
+                    style: TextStyle(fontSize: 12.5, color: textColor),
+                    decoration: InputDecoration(
+                      labelText: 'Título',
+                      labelStyle: TextStyle(fontSize: 11.5, color: faintColor),
+                      isDense: true,
+                      filled: true,
+                      fillColor: surfaceColor,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onChanged: (v) {
+                      dc['titulo'] = v;
+                      syncDraft();
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: tipoActual,
+                          isDense: true,
+                          style: TextStyle(fontSize: 12, color: textColor),
+                          dropdownColor: surfaceColor,
+                          decoration: InputDecoration(
+                            labelText: 'Tipo',
+                            labelStyle: TextStyle(fontSize: 11, color: faintColor),
+                            isDense: true,
+                            filled: true,
+                            fillColor: surfaceColor,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          items: tipos.map((t) => DropdownMenuItem(value: t, child: Text(t, style: const TextStyle(fontSize: 11.5)))).toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            setState(() => dc['tipo'] = v);
+                            syncDraft();
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: modActual,
+                          isDense: true,
+                          style: TextStyle(fontSize: 12, color: textColor),
+                          dropdownColor: surfaceColor,
+                          decoration: InputDecoration(
+                            labelText: 'Modalidad',
+                            labelStyle: TextStyle(fontSize: 11, color: faintColor),
+                            isDense: true,
+                            filled: true,
+                            fillColor: surfaceColor,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          items: modalidades.map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 11.5)))).toList(),
+                          onChanged: (v) {
+                            if (v == null) return;
+                            setState(() => dc['modalidadInscripcion'] = v);
+                            syncDraft();
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () async {
+                            final now = DateTime.now();
+                            final initial = DateTime.tryParse(fechaStr) ?? now.add(const Duration(days: 14));
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: initial,
+                              firstDate: now.subtract(const Duration(days: 30)),
+                              lastDate: now.add(const Duration(days: 730)),
+                            );
+                            if (picked != null) {
+                              setState(() {
+                                dc['fechaCierre'] = picked.toIso8601String().substring(0, 10);
+                              });
+                              syncDraft();
+                            }
+                          },
+                          child: InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: 'Fecha de cierre',
+                              labelStyle: TextStyle(fontSize: 11, color: faintColor),
+                              isDense: true,
+                              filled: true,
+                              fillColor: surfaceColor,
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            child: Text(
+                              fechaStr.isNotEmpty ? fechaStr.substring(0, fechaStr.length > 10 ? 10 : fechaStr.length) : 'Seleccionar',
+                              style: TextStyle(fontSize: 12, color: fechaStr.isNotEmpty ? textColor : faintColor),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey('conv_${msgId}_tamano'),
+                          initialValue: (dc['tamanoEquipo'] ?? '').toString(),
+                          style: TextStyle(fontSize: 12, color: textColor),
+                          decoration: InputDecoration(
+                            labelText: 'Cupos / Equipos',
+                            labelStyle: TextStyle(fontSize: 11, color: faintColor),
+                            isDense: true,
+                            filled: true,
+                            fillColor: surfaceColor,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onChanged: (v) {
+                            dc['tamanoEquipo'] = v;
+                            syncDraft();
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    key: ValueKey('conv_${msgId}_desc'),
+                    initialValue: (dc['descripcion'] ?? '').toString(),
+                    maxLines: 2,
+                    style: TextStyle(fontSize: 12, color: textColor),
+                    decoration: InputDecoration(
+                      labelText: 'Descripción',
+                      labelStyle: TextStyle(fontSize: 11, color: faintColor),
+                      isDense: true,
+                      filled: true,
+                      fillColor: surfaceColor,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onChanged: (v) {
+                      dc['descripcion'] = v;
+                      syncDraft();
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => _abrirSubmodalPortada(surfaceColor, borderColor, textColor, faintColor),
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: surfaceColor,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
+                      ),
+                      child: Row(
+                        children: [
+                          if (_cachedCoverBytes != null)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.memory(_cachedCoverBytes!, width: 46, height: 36, fit: BoxFit.cover),
+                            )
+                          else if ((dc['imagenPortada'] ?? '').toString().isNotEmpty)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(dc['imagenPortada'].toString(), width: 46, height: 36, fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined, size: 24, color: Colors.amber)),
+                            )
+                          else
+                            Container(
+                              width: 42,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: Colors.amber.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(Icons.camera_alt_outlined, color: Colors.amber, size: 20),
+                            ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _cachedCoverName ?? ((dc['imagenPortada'] ?? '').toString().isNotEmpty ? 'Portada actual' : 'Agregar foto de portada'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: textColor),
+                                ),
+                                Text(
+                                  'Toca para abrir Cámara o Galería (en caché)',
+                                  style: TextStyle(fontSize: 10.5, color: faintColor),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               );
             }),
@@ -1557,37 +2024,79 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
           ],
 
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton(
+          if (tipo == 'CREAR_CONVOCATORIA' || tipo == 'EDITAR_CONVOCATORIA')
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.amber.shade700,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: _cargando
+                      ? null
+                      : () => _confirmarAccion(msgId, conf, estadoOverride: 'PUBLICADA'),
+                  child: const Text('Confirmar y Publicar',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.amber.shade700,
+                    side: BorderSide(color: Colors.amber.shade700),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: _cargando
+                      ? null
+                      : () => _confirmarAccion(msgId, conf, estadoOverride: 'BORRADOR'),
+                  child: const Text('Guardar Borrador',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: _cargando ? null : () => _cancelarAccion(msgId),
+                  child: const Text('Cancelar', style: TextStyle(fontSize: 12)),
+                ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.amber.shade700,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed:
+                        _cargando ? null : () => _confirmarAccion(msgId, conf),
+                    child: const Text('Aceptar y Guardar',
+                        style:
+                            TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
                   ),
-                  onPressed:
-                      _cargando ? null : () => _confirmarAccion(msgId, conf),
-                  child: const Text('Aceptar y Guardar',
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  onPressed: _cargando ? null : () => _cancelarAccion(msgId),
+                  child: const Text('Cancelar', style: TextStyle(fontSize: 12)),
                 ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-                onPressed: _cargando ? null : () => _cancelarAccion(msgId),
-                child: const Text('Cancelar', style: TextStyle(fontSize: 12)),
-              ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
     );

@@ -91,7 +91,11 @@ public class CopilotoService {
         messages.add(Map.of("role", "user", "content", request.getMensaje()));
 
         List<Map<String, Object>> tools = toolRegistry.obtenerToolsPorRamaYRol(rama, user.getRol());
-        boolean forzarTool = !"CHARLA".equals(rama) && requiereToolObligatoria(request.getMensaje());
+        boolean tieneDraftConvocatoria = "CONVOCATORIAS".equals(rama)
+                && request.getDraftConvocatoria() != null
+                && !request.getDraftConvocatoria().isEmpty();
+        boolean forzarTool = !"CHARLA".equals(rama)
+                && (tieneDraftConvocatoria || requiereToolObligatoria(request.getMensaje()));
         Set<String> llamadasPrevias = new HashSet<>();
 
         for (int iter = 0; iter < MAX_ITERACIONES; iter++) {
@@ -131,6 +135,18 @@ public class CopilotoService {
                         if ("navegar_a".equals(fnName) && "NAVEGAR".equals(response.getAccion())) {
                             return "Listo, te redirijo a la sección solicitada.";
                         }
+                        if (response.getConfirmacionPendiente() != null) {
+                            return switch (fnName) {
+                                case "proponer_crear_convocatoria", "duplicar_convocatoria" ->
+                                        "He rellenado los datos de la nueva convocatoria.";
+                                case "editar_convocatoria" ->
+                                        "He cargado los datos de la convocatoria para editar.";
+                                case "gestionar_tarea_modulo", "gestionar_plantilla_tarea" ->
+                                        "He preparado el formulario de la tarea para que lo revises.";
+                                default ->
+                                        "Revisa los datos y confirma la acción abajo.";
+                            };
+                        }
                         if ("consultar_plantillas".equals(fnName) && toolCalls.size() == 1) {
                             try {
                                 JsonNode outJson = objectMapper.readTree(output);
@@ -163,7 +179,7 @@ public class CopilotoService {
     private boolean requiereToolObligatoria(String mensaje) {
         if (mensaje == null) return false;
         String m = mensaje.toLowerCase(Locale.ROOT);
-        return m.matches(".*\\b(habilita|deshabilita|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|publica|archiva|aprueba|rechaza|genera|exporta|lista|muestra|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
+        return m.matches(".*\\b(habilita|deshabilita|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|publica|publique|publicar|publicadas|borrador|borradores|archiva|aprueba|rechaza|genera|exporta|lista|muestra|pasa|pasar|mueve|mover|vuelve|volver|duplica|duplicar|clona|clonar|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
     }
 
     private String clasificarRama(CopilotoRequest request, User user) {
@@ -191,7 +207,7 @@ public class CopilotoService {
         if (msg.contains("grupo") || msg.contains("equipo") || msg.contains("inscripci") || msg.contains("postulan")) {
             return "GRUPOS_INSCRIPCIONES";
         }
-        if (msg.contains("convocatoria") || msg.contains("feria") || msg.contains("hackathon") || msg.contains("concurso") || msg.contains("plantilla")) {
+        if (msg.contains("convocatoria") || msg.contains("feria") || msg.contains("hackathon") || msg.contains("concurso") || msg.contains("investigacion") || msg.contains("investigación") || msg.contains("borrador")) {
             return "CONVOCATORIAS";
         }
         if (msg.contains("tarea") || msg.contains("pendiente") || msg.contains("entrega") || msg.contains("aula") || msg.contains("módulo") || msg.contains("modulo") || msg.contains("nota")) {

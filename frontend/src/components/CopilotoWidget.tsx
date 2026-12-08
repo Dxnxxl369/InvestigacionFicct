@@ -20,6 +20,10 @@ import {
   ShieldCheck,
   Volume2,
   VolumeX,
+  Copy,
+  Camera,
+  ImagePlus,
+  Trash2,
 } from "lucide-react";
 import {
   copilotoAPI,
@@ -98,9 +102,13 @@ export default function CopilotoWidget() {
     }
   });
   const [draftConvocatoria, setDraftConvocatoria] = useState<Record<string, any> | null>(null);
+  const [portadaCache, setPortadaCache] = useState<{ dataUrl: string; name: string } | null>(null);
+  const [portadaModalOpen, setPortadaModalOpen] = useState(false);
   const [errorVoz, setErrorVoz] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
   const [transicionandoAgente, setTransicionandoAgente] = useState(false);
   const [agenteConvocatoriaAbierto, setAgenteConvocatoriaAbierto] =
     useState(false);
@@ -109,6 +117,7 @@ export default function CopilotoWidget() {
   const nombreCorto = user?.nombre ? user.nombre.split(" ")[0] : "Hola";
   const cacheKey = `copiloto_chat_cache_${user?.id || "guest"}`;
   const draftKey = `copiloto_draft_conv_${user?.id || "guest"}`;
+  const portadaCacheKey = `copiloto_portada_cache_${user?.id || "guest"}`;
   const posKey = `copiloto_bubble_pos_${user?.id || "guest"}`;
 
   const crearBienvenida = useCallback(
@@ -197,6 +206,13 @@ export default function CopilotoWidget() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
+      const savedPortada = sessionStorage.getItem(portadaCacheKey);
+      if (savedPortada) {
+        const parsedPortada = JSON.parse(savedPortada);
+        if (parsedPortada?.dataUrl) setPortadaCache(parsedPortada);
+      }
+    } catch {}
+    try {
       const raw = sessionStorage.getItem(cacheKey);
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -209,7 +225,34 @@ export default function CopilotoWidget() {
     } catch {}
     setMensajes([crearBienvenida()]);
     setHidratado(true);
-  }, [cacheKey, crearBienvenida]);
+  }, [cacheKey, portadaCacheKey, crearBienvenida]);
+
+  const limpiarPortadaCache = useCallback(() => {
+    setPortadaCache(null);
+    try { sessionStorage.removeItem(portadaCacheKey); } catch {}
+  }, [portadaCacheKey]);
+
+  const handlePortadaFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setErrorVoz("Selecciona un archivo de imagen válido.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) return;
+      const nextPortada = { dataUrl, name: file.name || "portada.jpg" };
+      setPortadaCache(nextPortada);
+      try {
+        sessionStorage.setItem(portadaCacheKey, JSON.stringify(nextPortada));
+      } catch {}
+      setPortadaModalOpen(false);
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Guardar conversacion + borradores pendientes en sessionStorage
   useEffect(() => {
@@ -431,7 +474,8 @@ export default function CopilotoWidget() {
 
   const confirmarAccion = async (
     msgId: string,
-    conf: CopilotoConfirmacionPendiente
+    conf: CopilotoConfirmacionPendiente,
+    estadoOverride?: "PUBLICADA" | "BORRADOR"
   ) => {
     if (cargando) return;
     const idsSeleccionados = conf.items
@@ -445,12 +489,30 @@ export default function CopilotoWidget() {
 
     setCargando(true);
     setErrorVoz(null);
-    setMensajes((prev) =>
-      prev.map((m) =>
-        m.id === msgId ? { ...m, confirmacionResuelta: true } : m
-      )
-    );
     try {
+      let datosConvocatoriaFinal = conf.datosConvocatoria ? { ...conf.datosConvocatoria } : null;
+      if (
+        (conf.tipoAccion === "CREAR_CONVOCATORIA" || conf.tipoAccion === "EDITAR_CONVOCATORIA") &&
+        datosConvocatoriaFinal
+      ) {
+        if (estadoOverride) {
+          datosConvocatoriaFinal.estado = estadoOverride;
+        }
+        if (portadaCache?.dataUrl) {
+          const blob = await (await fetch(portadaCache.dataUrl)).blob();
+          const uploaded = await copilotoAPI.subirImagen(blob, portadaCache.name || "portada.jpg");
+          if (uploaded?.url) {
+            datosConvocatoriaFinal.imagenPortada = uploaded.url;
+          }
+        }
+      }
+
+      setMensajes((prev) =>
+        prev.map((m) =>
+          m.id === msgId ? { ...m, confirmacionResuelta: true } : m
+        )
+      );
+
       const resp = await copilotoAPI.confirmar({
         tipoAccion: conf.tipoAccion,
         targetId: conf.targetId,
@@ -460,11 +522,12 @@ export default function CopilotoWidget() {
         fechaHabilitacion: conf.fechaHabilitacion || null,
         fechaEntrega: conf.fechaEntrega || null,
         fechaCorte: conf.fechaCorte || null,
-        datosConvocatoria: conf.datosConvocatoria || null,
+        datosConvocatoria: datosConvocatoriaFinal,
       });
-      if (conf.tipoAccion === "CREAR_CONVOCATORIA") {
+      if (conf.tipoAccion === "CREAR_CONVOCATORIA" || conf.tipoAccion === "EDITAR_CONVOCATORIA") {
         setDraftConvocatoria(null);
         try { sessionStorage.removeItem(draftKey); } catch {}
+        limpiarPortadaCache();
       }
       setMensajes((prev) => [
         ...prev,
@@ -525,6 +588,7 @@ export default function CopilotoWidget() {
   const cancelarAccion = (msgId: string) => {
     setDraftConvocatoria(null);
     try { sessionStorage.removeItem(draftKey); } catch {}
+    limpiarPortadaCache();
     setMensajes((prev) => [
       ...prev.map((m) =>
         m.id === msgId ? { ...m, confirmacionResuelta: true } : m
@@ -779,13 +843,24 @@ export default function CopilotoWidget() {
                 }`}
               >
                 <div
-                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm whitespace-pre-line ${
+                  className={`group relative max-w-[88%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm whitespace-pre-line select-text ${
                     msg.role === "user"
                       ? "bg-accent text-white rounded-br-md"
                       : "bg-surface-alt/90 text-ink border border-line/70 rounded-bl-md"
                   }`}
                 >
                   {renderizarTextoFormateado(msg.content)}
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(msg.content)}
+                    title="Copiar mensaje"
+                    className={`mt-1 flex items-center gap-1 text-[10px] opacity-60 hover:opacity-100 transition-opacity cursor-pointer ${
+                      msg.role === "user" ? "text-white/90 ml-auto" : "text-ink-faint"
+                    }`}
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Copiar</span>
+                  </button>
                 </div>
 
                 {/* Tarjetas interactivas de Aulas / Navegacion */}
@@ -846,8 +921,8 @@ export default function CopilotoWidget() {
                       </p>
                     )}
 
-                    {/* Tarjeta progresiva de creación de convocatoria (precarga por dictado/texto) */}
-                    {msg.confirmacion.tipoAccion === "CREAR_CONVOCATORIA" && msg.confirmacion.datosConvocatoria && (
+                    {/* Tarjeta progresiva de creación/edición de convocatoria (precarga por dictado/texto) */}
+                    {(msg.confirmacion.tipoAccion === "CREAR_CONVOCATORIA" || msg.confirmacion.tipoAccion === "EDITAR_CONVOCATORIA") && msg.confirmacion.datosConvocatoria && (
                       <div className="space-y-2 pt-1.5 border-t border-amber-500/20">
                         <div className="grid grid-cols-2 gap-1.5">
                           <label className="col-span-2 flex flex-col gap-0.5 text-[10.5px] text-ink-faint">
@@ -923,6 +998,48 @@ export default function CopilotoWidget() {
                               className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink"
                             />
                           </label>
+                          <label className="col-span-2 flex flex-col gap-0.5 text-[10.5px] text-ink-faint">
+                            <span>Descripción</span>
+                            <textarea
+                              rows={2}
+                              value={msg.confirmacion.datosConvocatoria.descripcion || ""}
+                              onChange={(e) => {
+                                const next = { ...msg.confirmacion!.datosConvocatoria, descripcion: e.target.value };
+                                setDraftConvocatoria(next);
+                                actualizarConfirmacion(msg.id, { datosConvocatoria: next });
+                              }}
+                              placeholder="Detalles o temática..."
+                              className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink resize-none"
+                            />
+                          </label>
+                          <div className="col-span-2 flex flex-col gap-1 text-[10.5px] text-ink-faint">
+                            <span>Portada (en caché hasta guardar)</span>
+                            <button
+                              type="button"
+                              onClick={() => setPortadaModalOpen(true)}
+                              className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-surface border border-dashed border-amber-500/40 hover:border-amber-500 text-left transition-colors"
+                            >
+                              {portadaCache?.dataUrl || msg.confirmacion.datosConvocatoria.imagenPortada ? (
+                                <img
+                                  src={portadaCache?.dataUrl || msg.confirmacion.datosConvocatoria.imagenPortada}
+                                  alt="Portada"
+                                  className="w-12 h-9 rounded-lg object-cover border border-line shrink-0"
+                                />
+                              ) : (
+                                <div className="w-10 h-9 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+                                  <Camera className="w-4 h-4" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="text-[11px] font-semibold text-ink truncate">
+                                  {portadaCache?.name || (msg.confirmacion.datosConvocatoria.imagenPortada ? "Portada actual" : "Agregar foto de portada")}
+                                </p>
+                                <p className="text-[10px] text-ink-faint">
+                                  Toca para abrir Cámara o Galería
+                                </p>
+                              </div>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -1026,17 +1143,43 @@ export default function CopilotoWidget() {
                         </div>
                       )}
 
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        disabled={cargando}
-                        onClick={() =>
-                          confirmarAccion(msg.id, msg.confirmacion!)
-                        }
-                        className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500 text-white hover:bg-amber-600 transition-colors disabled:opacity-50"
-                      >
-                        Aceptar y Guardar
-                      </button>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {(msg.confirmacion.tipoAccion === "CREAR_CONVOCATORIA" ||
+                        msg.confirmacion.tipoAccion === "EDITAR_CONVOCATORIA") ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={cargando}
+                            onClick={() =>
+                              confirmarAccion(msg.id, msg.confirmacion!, "PUBLICADA")
+                            }
+                            className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500 text-white hover:bg-amber-600 transition-colors disabled:opacity-50"
+                          >
+                            Confirmar y Publicar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cargando}
+                            onClick={() =>
+                              confirmarAccion(msg.id, msg.confirmacion!, "BORRADOR")
+                            }
+                            className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-surface border border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition-colors disabled:opacity-50"
+                          >
+                            Guardar Borrador
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={cargando}
+                          onClick={() =>
+                            confirmarAccion(msg.id, msg.confirmacion!)
+                          }
+                          className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500 text-white hover:bg-amber-600 transition-colors disabled:opacity-50"
+                        >
+                          Aceptar y Guardar
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={cargando}
@@ -1119,6 +1262,30 @@ export default function CopilotoWidget() {
             </div>
           )}
 
+          {/* Chip de portada en cache lista para convocatoria */}
+          {portadaCache && (
+            <div className="mx-4 mb-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <img
+                  src={portadaCache.dataUrl}
+                  alt="Portada en caché"
+                  className="w-7 h-7 rounded-lg object-cover border border-line shrink-0"
+                />
+                <span className="text-[11px] font-medium text-ink truncate">
+                  Portada lista: {portadaCache.name}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={limpiarPortadaCache}
+                className="text-rose-500 hover:text-rose-600 p-1"
+                title="Quitar portada"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Error de voz o validacion */}
           {errorVoz && (
             <div className="mx-4 mb-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-500 font-medium">
@@ -1126,7 +1293,24 @@ export default function CopilotoWidget() {
             </div>
           )}
 
-          {/* Input + Microfono + Enviar */}
+          {/* Inputs ocultos de camara y galeria */}
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handlePortadaFileChange}
+            className="hidden"
+          />
+          <input
+            ref={galleryInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePortadaFileChange}
+            className="hidden"
+          />
+
+          {/* Input + Camara + Microfono + Enviar */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1134,6 +1318,20 @@ export default function CopilotoWidget() {
             }}
             className="p-3 border-t border-line/70 bg-surface/80 flex items-center gap-2"
           >
+            <button
+              type="button"
+              onClick={() => setPortadaModalOpen(true)}
+              disabled={cargando}
+              title="Adjuntar portada (Cámara / Galería)"
+              className={`p-2.5 rounded-xl transition-all shrink-0 cursor-pointer border ${
+                portadaCache
+                  ? "bg-amber-500/15 text-amber-600 border-amber-500/40"
+                  : "bg-surface-alt text-ink-faint hover:text-accent hover:bg-accent/10 border-line/70"
+              }`}
+            >
+              <Camera className="w-4 h-4" />
+            </button>
+
             <button
               type="button"
               onClick={toggleMicrofono}
@@ -1179,6 +1377,58 @@ export default function CopilotoWidget() {
               <Send className="w-4 h-4" />
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Submodal Camara / Galeria para Portada */}
+      {portadaModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-xs rounded-2xl bg-surface border border-line shadow-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-ink">Portada de Convocatoria</h4>
+              <button
+                type="button"
+                onClick={() => setPortadaModalOpen(false)}
+                className="p-1 rounded-lg text-ink-faint hover:text-ink"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[11px] text-ink-faint">
+              La imagen se guarda en caché local hasta que publiques o guardes el borrador.
+            </p>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-accent/10 hover:bg-accent/20 text-accent font-semibold text-xs border border-accent/20 transition-colors"
+              >
+                <Camera className="w-4 h-4" />
+                Abrir Cámara
+              </button>
+              <button
+                type="button"
+                onClick={() => galleryInputRef.current?.click()}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-surface-alt hover:bg-surface-hover text-ink font-semibold text-xs border border-line transition-colors"
+              >
+                <ImagePlus className="w-4 h-4" />
+                Abrir Galería
+              </button>
+              {portadaCache && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    limpiarPortadaCache();
+                    setPortadaModalOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 font-semibold text-xs transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Quitar portada en caché
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

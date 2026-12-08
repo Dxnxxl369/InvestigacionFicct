@@ -1962,6 +1962,17 @@ export const copilotoAPI = {
     });
     return handleResponse<{ texto: string }>(res);
   },
+
+  async subirImagen(file: Blob, filename = "portada.jpg"): Promise<{ url: string }> {
+    const formData = new FormData();
+    formData.append("file", file, filename);
+    const res = await fetch(`${API_BASE_URL}/uploads/imagen`, {
+      method: "POST",
+      headers: { ...getAuthHeader() },
+      body: formData,
+    });
+    return handleResponse<{ url: string }>(res);
+  },
 };
 
 export default api;
