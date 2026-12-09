@@ -30,7 +30,7 @@ public class CopilotoToolRegistry {
                     "gestionar_grupos", "gestionar_inscripciones",
                     "seguimiento_y_notas", "jurados_y_resumen_pdf",
                     "buscar_biblioteca", "gestionar_notificaciones",
-                    "generar_reporte_pdf", "abrir_agente_convocatorias", "proponer_crear_convocatoria",
+                    "generar_reporte_pdf", "proponer_crear_convocatoria",
                     "editar_convocatoria", "duplicar_convocatoria"
             );
             case ADMIN -> Set.of(
@@ -42,7 +42,7 @@ public class CopilotoToolRegistry {
                     "gestionar_inscripciones", "seguimiento_y_notas",
                     "jurados_y_resumen_pdf", "gestionar_usuarios_admin",
                     "buscar_biblioteca", "gestionar_notificaciones",
-                    "generar_reporte_pdf", "abrir_agente_convocatorias", "proponer_crear_convocatoria",
+                    "generar_reporte_pdf", "proponer_crear_convocatoria",
                     "editar_convocatoria", "duplicar_convocatoria"
             );
         };
@@ -55,7 +55,7 @@ public class CopilotoToolRegistry {
         Set<String> ramaTools = switch (rama) {
             case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "seguimiento_y_notas", "navegar_a");
             case "PLANTILLAS" -> Set.of("consultar_plantillas", "asignar_plantilla_a_eventos", "gestionar_plantilla_estructura", "gestionar_plantilla_tarea", "navegar_a");
-            case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "editar_convocatoria", "duplicar_convocatoria", "consultar_convocatorias", "gestionar_convocatoria", "marcar_tarea_biblioteca", "consultar_plantillas", "abrir_agente_convocatorias", "navegar_a");
+            case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "editar_convocatoria", "duplicar_convocatoria", "consultar_convocatorias", "gestionar_convocatoria", "marcar_tarea_biblioteca", "consultar_plantillas", "navegar_a");
             case "GRUPOS_INSCRIPCIONES" -> Set.of("gestionar_grupos", "gestionar_inscripciones", "navegar_a");
             case "JURADOS_REPORTES" -> Set.of("jurados_y_resumen_pdf", "generar_reporte_pdf", "seguimiento_y_notas", "consultar_mis_aulas_y_pendientes", "navegar_a");
             default -> Set.of("buscar_biblioteca", "gestionar_notificaciones", "gestionar_usuarios_admin", "navegar_a");
