@@ -272,6 +272,7 @@ public class CopilotoConfirmacionService {
                     throw new AccessDeniedException("Solo Administradores pueden asignar plantillas a eventos.");
                 }
                 Long plantillaId = req.getTargetId();
+                boolean habilitar = !Boolean.FALSE.equals(req.getHabilitada());
                 PlantillaDatos plantilla = plantillaService.listar().stream()
                         .filter(p -> plantillaId.equals(p.id()))
                         .findFirst()
@@ -282,14 +283,37 @@ public class CopilotoConfirmacionService {
                     Convocatoria conv = convocatoriaRepository.findById(cid).orElse(null);
                     if (conv == null) continue;
                     List<Modulo> existentes = moduloRepository.findByConvocatoriaOrderByOrdenAscCreatedAtAsc(conv);
-                    boolean yaExiste = existentes.stream()
-                            .anyMatch(m -> m.getTitulo().trim().equalsIgnoreCase(plantilla.titulo().trim()));
-                    if (!yaExiste) {
-                        plantillaService.crearModulo(conv, user, plantillaId, existentes.size() + 1);
-                        aplicadas++;
+                    Modulo moduloTarget = existentes.stream()
+                            .filter(m -> m.getTitulo().trim().equalsIgnoreCase(plantilla.titulo().trim()))
+                            .findFirst()
+                            .orElse(null);
+                    if (moduloTarget == null) {
+                        if (!habilitar) continue;
+                        moduloTarget = plantillaService.crearModulo(conv, user, plantillaId, existentes.size() + 1);
                     }
+                    moduloTarget.setActivo(habilitar);
+                    moduloRepository.save(moduloTarget);
+                    if (habilitar) {
+                        final Long modId = moduloTarget.getId();
+                        List<Tarea> tareasDelModulo = tareaRepository.findByConvocatoriaOrderByCreatedAtDesc(conv)
+                                .stream()
+                                .filter(t -> t.getModulo() != null && modId.equals(t.getModulo().getId()))
+                                .toList();
+                        for (Tarea t : tareasDelModulo) {
+                            if (t.isPlantillaModulo() && !t.isHabilitada()) {
+                                t.setHabilitada(true);
+                                t.setVisibleEstudiantes(true);
+                            }
+                        }
+                        if (!tareasDelModulo.isEmpty()) {
+                            tareaRepository.saveAll(tareasDelModulo);
+                        }
+                    }
+                    aplicadas++;
                 }
-                resp.setMensaje("Listo, plantilla \"" + plantilla.titulo() + "\" activada en " + aplicadas + " convocatoria(s) seleccionada(s).");
+                resp.setMensaje("Listo, plantilla \"" + plantilla.titulo() + "\" "
+                        + (habilitar ? "habilitada" : "deshabilitada")
+                        + " en " + aplicadas + " convocatoria(s) seleccionada(s).");
             }
             case "GESTIONAR_PLANTILLA_ESTRUCTURA" -> {
                 if (user.getRol() != Rol.ADMIN) {
