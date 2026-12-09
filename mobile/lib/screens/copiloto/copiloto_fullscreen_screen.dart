@@ -707,6 +707,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       datosConvocatoriaFinal = Map<String, dynamic>.from(conf['datosConvocatoria'] as Map);
       if (estadoOverride != null) {
         datosConvocatoriaFinal['estado'] = estadoOverride;
+        datosConvocatoriaFinal['estadoDestino'] = estadoOverride;
       }
       if ((conf['tipoAccion'] == 'CREAR_CONVOCATORIA' ||
               conf['tipoAccion'] == 'EDITAR_CONVOCATORIA') &&

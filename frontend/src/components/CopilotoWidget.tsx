@@ -497,6 +497,7 @@ export default function CopilotoWidget() {
       ) {
         if (estadoOverride) {
           datosConvocatoriaFinal.estado = estadoOverride;
+          datosConvocatoriaFinal.estadoDestino = estadoOverride;
         }
         if (portadaCache?.dataUrl) {
           const blob = await (await fetch(portadaCache.dataUrl)).blob();

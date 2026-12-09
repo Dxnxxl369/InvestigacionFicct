@@ -411,6 +411,12 @@ public class CopilotoConfirmacionService {
                 if (d.get("imagenPortada") != null && !String.valueOf(d.get("imagenPortada")).isBlank()) {
                     conv.setImagenPortada(String.valueOf(d.get("imagenPortada")).trim());
                 }
+                Object estadoEditRaw = d.get("estado") != null ? d.get("estado") : d.get("estadoDestino");
+                if (estadoEditRaw != null && !String.valueOf(estadoEditRaw).isBlank()) {
+                    try {
+                        conv.setEstado(EstadoConvocatoria.valueOf(String.valueOf(estadoEditRaw).trim().toUpperCase()));
+                    } catch (Exception ignored) {}
+                }
                 convocatoriaRepository.save(conv);
                 resp.setMensaje("Convocatoria \"" + conv.getTitulo() + "\" actualizada correctamente.");
             }
@@ -463,12 +469,15 @@ public class CopilotoConfirmacionService {
                 }
 
                 ConvocatoriaDTO creada = convocatoriaService.crearConvocatoria(cr, userEmail);
-                String estadoDest = d.get("estadoDestino") != null ? String.valueOf(d.get("estadoDestino")).toUpperCase() : "PUBLICADA";
+                Object estadoRaw = d.get("estado") != null ? d.get("estado") : d.get("estadoDestino");
+                String estadoDest = estadoRaw != null ? String.valueOf(estadoRaw).trim().toUpperCase() : "PUBLICADA";
                 if ("PUBLICADA".equals(estadoDest)) {
                     convocatoriaRepository.findById(creada.getId()).ifPresent(c -> {
                         c.setEstado(EstadoConvocatoria.PUBLICADA);
                         convocatoriaRepository.save(c);
                     });
+                } else {
+                    estadoDest = "BORRADOR";
                 }
                 resp.setMensaje("Convocatoria \"" + titulo + "\" creada en estado " + estadoDest + ".");
             }
