@@ -133,7 +133,7 @@ public class CopilotoToolExecutor {
                 case "gestionar_notificaciones" -> notificacionesHandler.ejecutar(args, user);
                 case "generar_reporte_pdf" -> ejecutarGenerarReportePdf(args, user, response);
                 case "proponer_crear_convocatoria" -> ejecutarProponerCrearConvocatoria(args, user, draftConvocatoria, response);
-                case "editar_convocatoria" -> ejecutarEditarConvocatoria(args, user, response);
+                case "editar_convocatoria" -> ejecutarEditarConvocatoria(args, user, response, contextoActivo);
                 case "duplicar_convocatoria" -> ejecutarDuplicarConvocatoria(args, user, response);
                 case "abrir_agente_convocatorias" -> ejecutarAbrirAgente(args, user, response);
                 default -> "{\"ok\":false,\"error\":\"Herramienta desconocida\"}";
@@ -503,20 +503,36 @@ public class CopilotoToolExecutor {
         ));
     }
 
-    private String ejecutarEditarConvocatoria(JsonNode args, User user, CopilotoResponse response) throws Exception {
+    private String ejecutarEditarConvocatoria(JsonNode args, User user, CopilotoResponse response, Map<String, Object> contextoActivo) throws Exception {
         if (user.getRol() != Rol.ADMIN && user.getRol() != Rol.DOCENTE) {
             return "{\"ok\":false,\"error\":\"Solo Docentes y Administradores pueden editar convocatorias.\"}";
         }
         String tituloActual = normalizar(args.path("tituloActual").asText(""));
-        if (tituloActual.isBlank()) {
+        Long ctxConvId = null;
+        if (contextoActivo != null && contextoActivo.get("convocatoriaActiva") instanceof Map<?, ?> ca) {
+            if (ca.get("id") instanceof Number n) ctxConvId = n.longValue();
+            if ((tituloActual.isBlank() || tituloActual.contains("borrador") || tituloActual.equals("esa") || tituloActual.equals("actual"))
+                    && ca.get("titulo") != null) {
+                tituloActual = normalizar(String.valueOf(ca.get("titulo")));
+            }
+        }
+        if (tituloActual.isBlank() && ctxConvId == null) {
             return "{\"ok\":false,\"error\":\"Indica el título de la convocatoria que deseas editar.\"}";
         }
         List<ConvocatoriaDTO> lista = user.getRol() == Rol.ADMIN
                 ? convocatoriaService.listarAdmin()
                 : convocatoriaService.listarMisAreas(user.getEmail());
-        ConvocatoriaDTO match = lista.stream()
-                .filter(c -> normalizar(c.getTitulo()).contains(tituloActual))
-                .findFirst().orElse(null);
+        final String tituloFiltro = tituloActual;
+        final Long idFiltro = ctxConvId;
+        ConvocatoriaDTO match = null;
+        if (idFiltro != null && (tituloFiltro.isBlank() || lista.stream().noneMatch(c -> normalizar(c.getTitulo()).contains(tituloFiltro)))) {
+            match = lista.stream().filter(c -> idFiltro.equals(c.getId())).findFirst().orElse(null);
+        }
+        if (match == null && !tituloFiltro.isBlank()) {
+            match = lista.stream()
+                    .filter(c -> normalizar(c.getTitulo()).contains(tituloFiltro))
+                    .findFirst().orElse(null);
+        }
         if (match == null) {
             return "{\"ok\":false,\"error\":\"No encontré ninguna convocatoria con ese título.\"}";
         }
@@ -528,6 +544,22 @@ public class CopilotoToolExecutor {
         datos.put("tamanoEquipo", args.hasNonNull("tamanoEquipo") && !args.get("tamanoEquipo").asText("").isBlank() ? args.get("tamanoEquipo").asText().trim() : (match.getTamanoEquipo() != null ? match.getTamanoEquipo() : ""));
         datos.put("modalidadInscripcion", args.hasNonNull("modalidadInscripcion") && !args.get("modalidadInscripcion").asText("").isBlank() ? args.get("modalidadInscripcion").asText().trim() : (match.getModalidadInscripcion() != null ? match.getModalidadInscripcion().name() : "GRUPAL"));
         datos.put("tipo", match.getTipo() != null ? match.getTipo().name() : "FERIA");
+        if (match.getEstado() != null) {
+            datos.put("estado", match.getEstado().name());
+            datos.put("estadoDestino", match.getEstado().name());
+        }
+        if (match.getImagenPortada() != null && !match.getImagenPortada().isBlank()) {
+            datos.put("imagenPortada", match.getImagenPortada());
+        }
+
+        if (contextoActivo != null) {
+            contextoActivo.put("convocatoriaActiva", Map.of(
+                    "id", match.getId(),
+                    "titulo", match.getTitulo(),
+                    "tipo", match.getTipo() != null ? match.getTipo().name() : "FERIA"
+            ));
+            response.setContextoActivo(contextoActivo);
+        }
 
         ConfirmacionPendiente conf = new ConfirmacionPendiente();
         conf.setTipoAccion("EDITAR_CONVOCATORIA");

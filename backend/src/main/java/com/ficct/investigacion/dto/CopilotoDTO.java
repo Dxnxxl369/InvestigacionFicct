@@ -27,6 +27,8 @@ public class CopilotoDTO {
         private List<ChatMessage> historial;
         private java.util.Map<String, Object> draftConvocatoria;
         private java.util.Map<String, Object> contextoActivo;
+        private boolean tienePortadaAdjunta;
+        private String nombrePortadaAdjunta;
 
         public String getMensaje() { return mensaje; }
         public void setMensaje(String mensaje) { this.mensaje = mensaje; }
@@ -38,6 +40,10 @@ public class CopilotoDTO {
         public void setDraftConvocatoria(java.util.Map<String, Object> draftConvocatoria) { this.draftConvocatoria = draftConvocatoria; }
         public java.util.Map<String, Object> getContextoActivo() { return contextoActivo; }
         public void setContextoActivo(java.util.Map<String, Object> contextoActivo) { this.contextoActivo = contextoActivo; }
+        public boolean isTienePortadaAdjunta() { return tienePortadaAdjunta; }
+        public void setTienePortadaAdjunta(boolean tienePortadaAdjunta) { this.tienePortadaAdjunta = tienePortadaAdjunta; }
+        public String getNombrePortadaAdjunta() { return nombrePortadaAdjunta; }
+        public void setNombrePortadaAdjunta(String nombrePortadaAdjunta) { this.nombrePortadaAdjunta = nombrePortadaAdjunta; }
     }
 
     public static class OpcionNavegacion {

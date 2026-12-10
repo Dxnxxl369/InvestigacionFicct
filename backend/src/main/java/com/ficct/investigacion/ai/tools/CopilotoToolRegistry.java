@@ -134,8 +134,8 @@ public class CopilotoToolRegistry {
                         )),
 
                 tool("editar_convocatoria",
-                        "Edita título, descripción, fecha de cierre, modalidad o tamaño de equipo de una convocatoria existente, preparando tarjeta HITL para confirmar (solo ADMIN o DOCENTE).",
-                        List.of("tituloActual"),
+                        "Edita título, descripción, fecha de cierre, modalidad, tamaño de equipo o foto de portada de una convocatoria existente, preparando tarjeta HITL para confirmar (solo ADMIN o DOCENTE). Si se omite tituloActual, usa convocatoriaActiva de CONTEXTO_TRABAJO_ACTIVO.",
+                        List.of(),
                         Map.of(
                                 "tituloActual", Map.of("type", "string"),
                                 "nuevoTitulo", Map.of("type", "string"),

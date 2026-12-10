@@ -57,6 +57,8 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   Map<String, dynamic>? _contextoActivo;
   Uint8List? _cachedCoverBytes;
   String? _cachedCoverName;
+  Uint8List? _barCoverBytes;
+  String? _barCoverName;
 
   String get _cacheKey => 'copiloto_mobile_cache_${widget.userId ?? 0}';
   String get _draftKey => 'copiloto_mobile_conv_draft_${widget.userId ?? 0}';
@@ -159,6 +161,8 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
     setState(() {
       _cachedCoverBytes = null;
       _cachedCoverName = null;
+      _barCoverBytes = null;
+      _barCoverName = null;
     });
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -180,6 +184,8 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       setState(() {
         _cachedCoverBytes = bytes;
         _cachedCoverName = name;
+        _barCoverBytes = bytes;
+        _barCoverName = name;
       });
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -585,12 +591,17 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
             })
         .toList();
 
+    final adjuntaBytes = _barCoverBytes;
+    final adjuntaNombre = _barCoverName;
     setState(() {
       _mensajes.add({
         'id': 'u-${DateTime.now().millisecondsSinceEpoch}',
         'role': 'user',
         'content': texto,
+        if (adjuntaBytes != null) 'imagenB64': base64Encode(adjuntaBytes),
       });
+      _barCoverBytes = null;
+      _barCoverName = null;
       _cargando = true;
     });
     _guardarCache();
@@ -602,6 +613,8 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       rutaActual: widget.rutaActual,
       draftConvocatoria: _activeConvocatoriaDraft,
       contextoActivo: _contextoActivo,
+      tienePortadaAdjunta: adjuntaBytes != null,
+      nombrePortadaAdjunta: adjuntaNombre,
     );
 
     if (!mounted) return;
@@ -1157,6 +1170,18 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                           crossAxisAlignment: CrossAxisAlignment.end,
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if ((msg['imagenB64'] ?? '').toString().isNotEmpty) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.memory(
+                                  base64Decode(msg['imagenB64'].toString()),
+                                  height: 130,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                            ],
                             SelectableText.rich(
                               _formatearNegritas(
                                 (msg['content'] ?? '').toString(),
@@ -1499,8 +1524,8 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                 ),
               ),
 
-            // Chip de portada en cache lista para convocatoria
-            if (_cachedCoverBytes != null)
+            // Chip de portada en barra lista para enviar con el siguiente mensaje
+            if (_barCoverBytes != null)
               Container(
                 margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1514,7 +1539,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
                       child: Image.memory(
-                        _cachedCoverBytes!,
+                        _barCoverBytes!,
                         width: 28,
                         height: 28,
                         fit: BoxFit.cover,
@@ -1523,7 +1548,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Portada lista: ${_cachedCoverName ?? "imagen.jpg"}',
+                        'Portada lista: ${_barCoverName ?? "imagen.jpg"}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: textColor),
@@ -1548,7 +1573,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
               child: Row(
                 children: [
                   Material(
-                    color: _cachedCoverBytes != null
+                    color: _barCoverBytes != null
                         ? Colors.amber.withValues(alpha: 0.16)
                         : bgColor,
                     borderRadius: BorderRadius.circular(14),
@@ -1563,14 +1588,14 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: _cachedCoverBytes != null
+                            color: _barCoverBytes != null
                                 ? Colors.amber.shade600
                                 : borderColor,
                           ),
                         ),
                         child: Icon(
                           Icons.add_a_photo_outlined,
-                          color: _cachedCoverBytes != null
+                          color: _barCoverBytes != null
                               ? Colors.amber.shade700
                               : faintColor,
                           size: 20,

@@ -39,6 +39,8 @@ interface ChatItem {
   id: string;
   role: "user" | "assistant";
   content: string;
+  imagenPreview?: string;
+  imagenNombre?: string;
   opciones?: CopilotoOpcionNavegacion[];
   confirmacion?: CopilotoConfirmacionPendiente | null;
   confirmacionResuelta?: boolean;
@@ -104,6 +106,7 @@ export default function CopilotoWidget() {
   const [draftConvocatoria, setDraftConvocatoria] = useState<Record<string, any> | null>(null);
   const [contextoActivo, setContextoActivo] = useState<Record<string, any> | null>(null);
   const [portadaCache, setPortadaCache] = useState<{ dataUrl: string; name: string } | null>(null);
+  const [portadaEnBarra, setPortadaEnBarra] = useState<{ dataUrl: string; name: string } | null>(null);
   const [portadaModalOpen, setPortadaModalOpen] = useState(false);
   const [errorVoz, setErrorVoz] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -238,6 +241,7 @@ export default function CopilotoWidget() {
 
   const limpiarPortadaCache = useCallback(() => {
     setPortadaCache(null);
+    setPortadaEnBarra(null);
     try { sessionStorage.removeItem(portadaCacheKey); } catch {}
   }, [portadaCacheKey]);
 
@@ -255,6 +259,7 @@ export default function CopilotoWidget() {
       if (!dataUrl) return;
       const nextPortada = { dataUrl, name: file.name || "portada.jpg" };
       setPortadaCache(nextPortada);
+      setPortadaEnBarra(nextPortada);
       try {
         sessionStorage.setItem(portadaCacheKey, JSON.stringify(nextPortada));
       } catch {}
@@ -367,10 +372,13 @@ export default function CopilotoWidget() {
       const texto = (textoAEnviar ?? input).trim();
       if (!texto || cargando) return;
 
+      const adjunta = portadaEnBarra;
       const userMsg: ChatItem = {
         id: `u-${Date.now()}`,
         role: "user",
         content: texto,
+        imagenPreview: adjunta?.dataUrl,
+        imagenNombre: adjunta?.name,
       };
 
       const historialParaApi: CopilotoChatMessage[] = mensajes
@@ -383,6 +391,7 @@ export default function CopilotoWidget() {
 
       setMensajes((prev) => [...prev, userMsg]);
       if (!textoAEnviar) setInput("");
+      if (adjunta) setPortadaEnBarra(null);
       setCargando(true);
       setErrorVoz(null);
 
@@ -393,6 +402,8 @@ export default function CopilotoWidget() {
           rutaActual: pathname,
           draftConvocatoria: draftConvocatoria || undefined,
           contextoActivo: contextoActivo || undefined,
+          tienePortadaAdjunta: Boolean(adjunta),
+          nombrePortadaAdjunta: adjunta?.name || undefined,
         });
 
         if (resp.contextoActivo && typeof resp.contextoActivo === "object") {
@@ -873,6 +884,13 @@ export default function CopilotoWidget() {
                       : "bg-surface-alt/90 text-ink border border-line/70 rounded-bl-md"
                   }`}
                 >
+                  {msg.imagenPreview && (
+                    <img
+                      src={msg.imagenPreview}
+                      alt={msg.imagenNombre || "Portada adjunta"}
+                      className="mb-2 max-h-36 w-full rounded-xl object-cover border border-white/20"
+                    />
+                  )}
                   {renderizarTextoFormateado(msg.content)}
                   <button
                     type="button"
@@ -1286,17 +1304,17 @@ export default function CopilotoWidget() {
             </div>
           )}
 
-          {/* Chip de portada en cache lista para convocatoria */}
-          {portadaCache && (
+          {/* Chip de portada en barra lista para enviar con el siguiente mensaje */}
+          {portadaEnBarra && (
             <div className="mx-4 mb-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <img
-                  src={portadaCache.dataUrl}
+                  src={portadaEnBarra.dataUrl}
                   alt="Portada en caché"
                   className="w-7 h-7 rounded-lg object-cover border border-line shrink-0"
                 />
                 <span className="text-[11px] font-medium text-ink truncate">
-                  Portada lista: {portadaCache.name}
+                  Portada lista: {portadaEnBarra.name}
                 </span>
               </div>
               <button
@@ -1348,7 +1366,7 @@ export default function CopilotoWidget() {
               disabled={cargando}
               title="Adjuntar portada (Cámara / Galería)"
               className={`p-2.5 rounded-xl transition-all shrink-0 cursor-pointer border ${
-                portadaCache
+                portadaEnBarra
                   ? "bg-amber-500/15 text-amber-600 border-amber-500/40"
                   : "bg-surface-alt text-ink-faint hover:text-accent hover:bg-accent/10 border-line/70"
               }`}

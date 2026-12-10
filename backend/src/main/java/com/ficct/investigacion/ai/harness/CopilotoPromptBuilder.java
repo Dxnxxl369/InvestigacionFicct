@@ -66,7 +66,10 @@ public class CopilotoPromptBuilder {
         String bloqueContexto = "";
         if (contextoActivo != null && !contextoActivo.isEmpty()) {
             bloqueContexto = "\nCONTEXTO_TRABAJO_ACTIVO=" + contextoActivo
-                    + "\n- Si el usuario se refiere a \"esa feria\", \"esa convocatoria\", \"esa plantilla\", \"ese módulo\" o \"esas/algunas tareas\", usa automáticamente los datos de CONTEXTO_TRABAJO_ACTIVO (pásalos como aulaNombre, moduloNombre o tareaTitulo a la tool correspondiente sin volver a preguntar lo que ya está en contexto).";
+                    + "\n- Si el usuario se refiere a \"esa feria\", \"esa convocatoria\", \"esa plantilla\", \"ese módulo\" o \"esas/algunas tareas\", usa automáticamente los datos de CONTEXTO_TRABAJO_ACTIVO (pásalos como aulaNombre, moduloNombre o tareaTitulo a la tool correspondiente sin volver a preguntar lo que ya está en contexto)."
+                    + (contextoActivo.containsKey("portadaAdjunta")
+                    ? "\n- PORTADA_ADJUNTA: El usuario acaba de adjuntar una foto de portada en este mensaje. Si pide ponerla en una convocatoria existente, llama a `editar_convocatoria` (usando convocatoriaActiva si no da título); si pide crear una nueva, llama a `proponer_crear_convocatoria`."
+                    : "");
         }
         return """
                 Eres el Copiloto IA de FICCT - UAGRM.

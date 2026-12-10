@@ -177,6 +177,7 @@ public class CopilotoConfirmacionService {
                         : List.of(req.getTargetId());
 
                 int procesadas = 0;
+                Long ultimoId = null;
                 for (Long id : ids) {
                     if ("ARCHIVADA".equals(val)) {
                         convocatoriaService.archivarConvocatoria(id, userEmail);
@@ -188,7 +189,18 @@ public class CopilotoConfirmacionService {
                             convocatoriaService.cambiarEstado(id, estado);
                         }
                     }
+                    ultimoId = id;
                     procesadas++;
+                }
+                if (ultimoId != null) {
+                    convocatoriaRepository.findById(ultimoId).ifPresent(c -> {
+                        ctx.put("convocatoriaActiva", Map.of(
+                                "id", c.getId(),
+                                "titulo", c.getTitulo(),
+                                "tipo", c.getTipo().name()
+                        ));
+                        ctx.put("ultimaOperacion", "Cambió estado de " + c.getTitulo() + " a " + val);
+                    });
                 }
                 resp.setMensaje("Listo, se actualizaron " + procesadas + " convocatoria(s) a estado " + val + ".");
             }

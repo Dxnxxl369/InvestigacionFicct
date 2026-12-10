@@ -1919,6 +1919,8 @@ class ApiService {
     String? rutaActual,
     Map<String, dynamic>? draftConvocatoria,
     Map<String, dynamic>? contextoActivo,
+    bool tienePortadaAdjunta = false,
+    String? nombrePortadaAdjunta,
   }) async {
     try {
       final headers = await _headers();
@@ -1934,6 +1936,9 @@ class ApiService {
                 'draftConvocatoria': draftConvocatoria,
               if (contextoActivo != null && contextoActivo.isNotEmpty)
                 'contextoActivo': contextoActivo,
+              if (tienePortadaAdjunta) 'tienePortadaAdjunta': true,
+              if (nombrePortadaAdjunta != null && nombrePortadaAdjunta.isNotEmpty)
+                'nombrePortadaAdjunta': nombrePortadaAdjunta,
             }),
           )
           .timeout(const Duration(seconds: 45));

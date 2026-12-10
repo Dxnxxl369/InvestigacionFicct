@@ -76,6 +76,10 @@ public class CopilotoService {
         Map<String, Object> contextoActivo = request.getContextoActivo() != null
                 ? new LinkedHashMap<>(request.getContextoActivo())
                 : new LinkedHashMap<>();
+        if (request.isTienePortadaAdjunta()) {
+            contextoActivo.put("portadaAdjunta", request.getNombrePortadaAdjunta() != null && !request.getNombrePortadaAdjunta().isBlank()
+                    ? request.getNombrePortadaAdjunta() : "imagen.jpg");
+        }
         response.setContextoActivo(contextoActivo);
 
         String rama = clasificarRama(request, user);
@@ -102,7 +106,7 @@ public class CopilotoService {
         boolean tieneContextoActivo = !contextoActivo.isEmpty()
                 && !"CHARLA".equals(rama);
         boolean forzarTool = !"CHARLA".equals(rama)
-                && (tieneDraftConvocatoria || tieneContextoActivo || requiereToolObligatoria(request.getMensaje()));
+                && (tieneDraftConvocatoria || tieneContextoActivo || request.isTienePortadaAdjunta() || requiereToolObligatoria(request.getMensaje()));
         Set<String> llamadasPrevias = new HashSet<>();
 
         for (int iter = 0; iter < MAX_ITERACIONES; iter++) {
@@ -186,7 +190,7 @@ public class CopilotoService {
     private boolean requiereToolObligatoria(String mensaje) {
         if (mensaje == null) return false;
         String m = mensaje.toLowerCase(Locale.ROOT);
-        return m.matches(".*\\b(habilita|habilite|deshabilita|deshabilite|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|publica|publique|publicar|publicadas|borrador|borradores|archiva|aprueba|rechaza|genera|exporta|lista|muestra|pasa|pasar|mueve|mover|vuelve|volver|duplica|duplicar|clona|clonar|pon|ponle|configura|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
+        return m.matches(".*\\b(habilita|habilite|deshabilita|deshabilite|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|publica|publique|publicar|publicadas|borrador|borradores|archiva|aprueba|rechaza|genera|exporta|lista|muestra|pasa|pasar|mueve|mover|vuelve|volver|duplica|duplicar|clona|clonar|pon|ponle|configura|foto|portada|imagen|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
     }
 
     private String clasificarRama(CopilotoRequest request, User user) {
@@ -220,7 +224,7 @@ public class CopilotoService {
         if (msg.contains("grupo") || msg.contains("equipo") || msg.contains("inscripci") || msg.contains("postulan")) {
             return "GRUPOS_INSCRIPCIONES";
         }
-        if (msg.contains("convocatoria") || msg.contains("feria") || msg.contains("hackathon") || msg.contains("concurso") || msg.contains("investigacion") || msg.contains("investigación") || msg.contains("borrador")) {
+        if (msg.contains("convocatoria") || msg.contains("feria") || msg.contains("hackathon") || msg.contains("concurso") || msg.contains("investigacion") || msg.contains("investigación") || msg.contains("borrador") || msg.contains("portada") || msg.contains("foto")) {
             return "CONVOCATORIAS";
         }
         if (msg.contains("tarea") || msg.contains("pendiente") || msg.contains("entrega") || msg.contains("aula") || msg.contains("módulo") || msg.contains("modulo") || msg.contains("nota")) {

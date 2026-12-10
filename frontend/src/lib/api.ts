@@ -1870,6 +1870,8 @@ export interface CopilotoRequest {
   rutaActual?: string;
   draftConvocatoria?: Record<string, any> | null;
   contextoActivo?: Record<string, any> | null;
+  tienePortadaAdjunta?: boolean;
+  nombrePortadaAdjunta?: string | null;
 }
 
 export interface CopilotoOpcionNavegacion {
