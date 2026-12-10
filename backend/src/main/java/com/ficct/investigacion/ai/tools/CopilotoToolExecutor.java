@@ -9,6 +9,7 @@ import com.ficct.investigacion.ai.tools.handlers.GruposEquiposHandler;
 import com.ficct.investigacion.ai.tools.handlers.InscripcionesHandler;
 import com.ficct.investigacion.ai.tools.handlers.JuradosEvaluacionHandler;
 import com.ficct.investigacion.ai.tools.handlers.NotificacionesHandler;
+import com.ficct.investigacion.ai.tools.handlers.ParticipantesConvocatoriaHandler;
 import com.ficct.investigacion.ai.tools.handlers.PlantillasFechasHandler;
 import com.ficct.investigacion.ai.tools.handlers.PlantillasGestionHandler;
 import com.ficct.investigacion.ai.tools.handlers.SeguimientoNotasHandler;
@@ -66,6 +67,7 @@ public class CopilotoToolExecutor {
     private final UsuariosAdminHandler usuariosAdminHandler;
     private final BibliotecaBusquedaHandler bibliotecaBusquedaHandler;
     private final NotificacionesHandler notificacionesHandler;
+    private final ParticipantesConvocatoriaHandler participantesConvocatoriaHandler;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public CopilotoToolExecutor(ConvocatoriaService convocatoriaService,
@@ -83,7 +85,8 @@ public class CopilotoToolExecutor {
                                 JuradosEvaluacionHandler juradosEvaluacionHandler,
                                 UsuariosAdminHandler usuariosAdminHandler,
                                 BibliotecaBusquedaHandler bibliotecaBusquedaHandler,
-                                NotificacionesHandler notificacionesHandler) {
+                                NotificacionesHandler notificacionesHandler,
+                                ParticipantesConvocatoriaHandler participantesConvocatoriaHandler) {
         this.convocatoriaService = convocatoriaService;
         this.tareaService = tareaService;
         this.evaluacionJuradoService = evaluacionJuradoService;
@@ -100,6 +103,7 @@ public class CopilotoToolExecutor {
         this.usuariosAdminHandler = usuariosAdminHandler;
         this.bibliotecaBusquedaHandler = bibliotecaBusquedaHandler;
         this.notificacionesHandler = notificacionesHandler;
+        this.participantesConvocatoriaHandler = participantesConvocatoriaHandler;
     }
 
     public String ejecutar(String fnName, String argsRaw, User user, String rutaActual, CopilotoResponse response) {
@@ -128,6 +132,7 @@ public class CopilotoToolExecutor {
                 case "gestionar_convocatoria" -> convocatoriasLoteHandler.ejecutar(args, user, response);
                 case "consultar_convocatorias" -> convocatoriasConsultaHandler.ejecutar(args, user);
                 case "consultar_detalle_convocatoria" -> convocatoriasConsultaHandler.consultarDetalle(args, user, response, contextoActivo);
+                case "designar_docentes_o_jurados" -> participantesConvocatoriaHandler.ejecutar(args, user, rutaEfectiva, response, contextoActivo);
                 case "gestionar_plantilla_tarea" -> plantillasFechasHandler.ejecutar(args, user, response);
                 case "consultar_plantillas" -> plantillasGestionHandler.consultar(args);
                 case "asignar_plantilla_a_eventos" -> plantillasGestionHandler.asignarAEventos(args, user, response, contextoActivo);

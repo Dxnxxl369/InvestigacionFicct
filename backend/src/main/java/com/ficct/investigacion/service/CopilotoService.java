@@ -236,7 +236,7 @@ public class CopilotoService {
     private boolean requiereToolObligatoria(String mensaje) {
         if (mensaje == null) return false;
         String m = mensaje.toLowerCase(Locale.ROOT);
-        return m.matches(".*\\b(habilita|habilite|deshabilita|deshabilite|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|publica|publique|publicar|publicadas|borrador|borradores|archiva|aprueba|rechaza|genera|exporta|lista|muestra|pasa|pasar|mueve|mover|vuelve|volver|duplica|duplicar|clona|clonar|pon|ponle|configura|foto|portada|imagen|docente|docentes|jurado|jurados|admitidos|inscritos|entregas|revisar|calificar|detalle|quien|quienes|qui[eé]n|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
+        return m.matches(".*\\b(habilita|habilite|deshabilita|deshabilite|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|designa|desasignar|encargado|evaluador|publica|publique|publicar|publicadas|borrador|borradores|archiva|aprueba|rechaza|genera|exporta|lista|muestra|pasa|pasar|mueve|mover|vuelve|volver|duplica|duplicar|clona|clonar|pon|ponle|configura|foto|portada|imagen|docente|docentes|jurado|jurados|admitidos|inscritos|entregas|revisar|calificar|detalle|quien|quienes|qui[eé]n|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
     }
 
     private String clasificarRama(CopilotoRequest request, User user) {

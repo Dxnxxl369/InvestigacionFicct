@@ -4,6 +4,7 @@ import com.ficct.investigacion.dto.ConvocatoriaDTO;
 import com.ficct.investigacion.dto.ConvocatoriaRequest;
 import com.ficct.investigacion.dto.CopilotoDTO.ConfirmarAccionRequest;
 import com.ficct.investigacion.dto.CopilotoDTO.CopilotoResponse;
+import com.ficct.investigacion.dto.DesignarParticipanteRequest;
 import com.ficct.investigacion.dto.GenerarLoteGruposRequest;
 import com.ficct.investigacion.dto.TareaRequest;
 import com.ficct.investigacion.model.Convocatoria;
@@ -203,6 +204,40 @@ public class CopilotoConfirmacionService {
                     });
                 }
                 resp.setMensaje("Listo, se actualizaron " + procesadas + " convocatoria(s) a estado " + val + ".");
+            }
+            case "DESIGNAR_PARTICIPANTES_CONVOCATORIA" -> {
+                Long convId = req.getTargetId();
+                Rol rolAsignar = Rol.valueOf((req.getValorTexto() != null ? req.getValorTexto() : "DOCENTE").trim().toUpperCase());
+                List<Long> userIds = req.getTargetIds() != null ? req.getTargetIds() : List.of();
+                int asignados = 0;
+                for (Long uid : userIds) {
+                    DesignarParticipanteRequest dpr = new DesignarParticipanteRequest(uid, null, rolAsignar, null);
+                    convocatoriaService.designarParticipante(convId, dpr, userEmail);
+                    asignados++;
+                }
+                Convocatoria conv = convocatoriaRepository.findById(convId).orElse(null);
+                String tituloConv = conv != null ? conv.getTitulo() : "la convocatoria";
+                if (conv != null) {
+                    ctx.put("convocatoriaActiva", Map.of(
+                            "id", conv.getId(),
+                            "titulo", conv.getTitulo(),
+                            "tipo", conv.getTipo().name()
+                    ));
+                    ctx.put("ultimaOperacion", "Designó " + asignados + " " + rolAsignar.name().toLowerCase() + "(s) en " + conv.getTitulo());
+                }
+                resp.setMensaje("Listo, se asignaron " + asignados + " "
+                        + (rolAsignar == Rol.DOCENTE ? "docente(s) a cargo" : "jurado(s)")
+                        + " en \"" + tituloConv + "\".");
+            }
+            case "REMOVER_PARTICIPANTES_CONVOCATORIA" -> {
+                Long convId = req.getTargetId();
+                List<Long> cpIds = req.getTargetIds() != null ? req.getTargetIds() : List.of();
+                int removidos = 0;
+                for (Long cpId : cpIds) {
+                    convocatoriaService.removerParticipante(convId, cpId, userEmail);
+                    removidos++;
+                }
+                resp.setMensaje("Listo, se removieron " + removidos + " participante(s) de la convocatoria.");
             }
             case "GESTIONAR_PLANTILLA_TAREA" -> {
                 if (user.getRol() != Rol.ADMIN) {

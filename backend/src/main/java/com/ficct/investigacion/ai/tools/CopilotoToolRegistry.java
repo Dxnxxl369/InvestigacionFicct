@@ -31,7 +31,7 @@ public class CopilotoToolRegistry {
                     "seguimiento_y_notas", "jurados_y_resumen_pdf",
                     "buscar_biblioteca", "gestionar_notificaciones",
                     "generar_reporte_pdf", "proponer_crear_convocatoria",
-                    "editar_convocatoria", "duplicar_convocatoria"
+                    "editar_convocatoria", "duplicar_convocatoria", "designar_docentes_o_jurados"
             );
             case ADMIN -> Set.of(
                     "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "consultar_detalle_convocatoria", "navegar_a",
@@ -43,7 +43,7 @@ public class CopilotoToolRegistry {
                     "jurados_y_resumen_pdf", "gestionar_usuarios_admin",
                     "buscar_biblioteca", "gestionar_notificaciones",
                     "generar_reporte_pdf", "proponer_crear_convocatoria",
-                    "editar_convocatoria", "duplicar_convocatoria"
+                    "editar_convocatoria", "duplicar_convocatoria", "designar_docentes_o_jurados"
             );
         };
 
@@ -53,11 +53,11 @@ public class CopilotoToolRegistry {
         );
 
         Set<String> ramaTools = switch (rama) {
-            case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "consultar_detalle_convocatoria", "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "seguimiento_y_notas", "navegar_a");
+            case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "consultar_detalle_convocatoria", "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "seguimiento_y_notas", "designar_docentes_o_jurados", "navegar_a");
             case "PLANTILLAS" -> Set.of("consultar_plantillas", "asignar_plantilla_a_eventos", "gestionar_plantilla_estructura", "gestionar_plantilla_tarea", "navegar_a");
-            case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "editar_convocatoria", "duplicar_convocatoria", "consultar_convocatorias", "consultar_detalle_convocatoria", "gestionar_convocatoria", "marcar_tarea_biblioteca", "consultar_plantillas", "navegar_a");
-            case "GRUPOS_INSCRIPCIONES" -> Set.of("gestionar_grupos", "gestionar_inscripciones", "consultar_detalle_convocatoria", "navegar_a");
-            case "JURADOS_REPORTES" -> Set.of("jurados_y_resumen_pdf", "generar_reporte_pdf", "seguimiento_y_notas", "consultar_mis_aulas_y_pendientes", "consultar_detalle_convocatoria", "navegar_a");
+            case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "editar_convocatoria", "duplicar_convocatoria", "consultar_convocatorias", "consultar_detalle_convocatoria", "gestionar_convocatoria", "designar_docentes_o_jurados", "marcar_tarea_biblioteca", "consultar_plantillas", "navegar_a");
+            case "GRUPOS_INSCRIPCIONES" -> Set.of("gestionar_grupos", "gestionar_inscripciones", "consultar_detalle_convocatoria", "designar_docentes_o_jurados", "navegar_a");
+            case "JURADOS_REPORTES" -> Set.of("jurados_y_resumen_pdf", "generar_reporte_pdf", "seguimiento_y_notas", "consultar_mis_aulas_y_pendientes", "consultar_detalle_convocatoria", "designar_docentes_o_jurados", "navegar_a");
             default -> Set.of("buscar_biblioteca", "gestionar_notificaciones", "gestionar_usuarios_admin", "navegar_a");
         };
 
@@ -128,6 +128,16 @@ public class CopilotoToolRegistry {
                         List.of(),
                         Map.of(
                                 "titulo", Map.of("type", "string", "description", "Título parcial o completo (opcional si ya hay convocatoriaActiva en CONTEXTO_TRABAJO_ACTIVO)")
+                        )),
+
+                tool("designar_docentes_o_jurados",
+                        "Asigna o remueve docentes a cargo (solo ADMIN) o jurados evaluadores (ADMIN o DOCENTE) en una convocatoria o feria, mostrando tarjeta HITL con checkboxes para confirmar.",
+                        List.of("rol"),
+                        Map.of(
+                                "accion", Map.of("type", "string", "enum", List.of("ASIGNAR", "REMOVER")),
+                                "rol", Map.of("type", "string", "enum", List.of("DOCENTE", "JURADO")),
+                                "aulaNombre", Map.of("type", "string", "description", "Nombre de la convocatoria (opcional si hay convocatoriaActiva en contexto)"),
+                                "usuarioQuery", Map.of("type", "string", "description", "Nombre o correo opcional del docente o jurado; si se omite lista los disponibles")
                         )),
 
                 tool("gestionar_convocatoria",
