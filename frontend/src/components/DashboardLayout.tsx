@@ -28,7 +28,6 @@ import {
 } from "lucide-react";
 import NotificacionesCampana from "./NotificacionesCampana";
 import CopilotoWidget from "./CopilotoWidget";
-import CopilotoCommandPalette from "./CopilotoCommandPalette";
 
 export default function DashboardLayout({
   children,
@@ -586,7 +585,6 @@ export default function DashboardLayout({
           <span>Perfil</span>
         </Link>
       </nav>
-      <CopilotoCommandPalette />
       <CopilotoWidget />
     </div>
   );
