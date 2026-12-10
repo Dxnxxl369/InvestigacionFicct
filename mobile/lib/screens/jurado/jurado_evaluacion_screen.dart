@@ -479,6 +479,32 @@ class _JuradoEvaluacionScreenState extends State<JuradoEvaluacionScreen> {
     comentariosCtrl.dispose();
   }
 
+  Widget _buildFiltroChip(String label, String value) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final selected = _filtro == value;
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          color: selected
+              ? Colors.white
+              : (isDark ? AppTheme.darkInk : AppTheme.ink),
+        ),
+      ),
+      selected: selected,
+      selectedColor: AppTheme.accent,
+      backgroundColor: isDark ? AppTheme.darkPaperSunken : Colors.white,
+      checkmarkColor: Colors.white,
+      side: BorderSide(
+        color: selected
+            ? AppTheme.accent
+            : (isDark ? AppTheme.darkLine : AppTheme.line),
+      ),
+      onSelected: (_) => setState(() => _filtro = value),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -548,23 +574,11 @@ class _JuradoEvaluacionScreenState extends State<JuradoEvaluacionScreen> {
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
                           child: Row(
                             children: [
-                              ChoiceChip(
-                                label: Text('Todos (${_grupos.length})'),
-                                selected: _filtro == 'TODOS',
-                                onSelected: (_) => setState(() => _filtro = 'TODOS'),
-                              ),
+                              _buildFiltroChip('Todos (${_grupos.length})', 'TODOS'),
                               const SizedBox(width: 8),
-                              ChoiceChip(
-                                label: Text('Pendientes (${_grupos.where((g) => g['evaluado'] != true).length})'),
-                                selected: _filtro == 'PENDIENTES',
-                                onSelected: (_) => setState(() => _filtro = 'PENDIENTES'),
-                              ),
+                              _buildFiltroChip('Pendientes (${_grupos.where((g) => g['evaluado'] != true).length})', 'PENDIENTES'),
                               const SizedBox(width: 8),
-                              ChoiceChip(
-                                label: Text('Evaluados (${_grupos.where((g) => g['evaluado'] == true).length})'),
-                                selected: _filtro == 'EVALUADOS',
-                                onSelected: (_) => setState(() => _filtro = 'EVALUADOS'),
-                              ),
+                              _buildFiltroChip('Evaluados (${_grupos.where((g) => g['evaluado'] == true).length})', 'EVALUADOS'),
                             ],
                           ),
                         ),
