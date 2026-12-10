@@ -607,11 +607,21 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
     _guardarCache();
     _scrollAlFinal();
 
+    final lowerMsg = texto.toLowerCase();
+    final esAccionCatalogoOLote = RegExp(
+      r'\b(todas|todos|pasa|pasar|cambia|cambiar|publica|publicar|borrador|archiva|archivar|finaliza|finalizar|lista|listar|cuantas|cuántas)\b',
+    ).hasMatch(lowerMsg);
+    final tieneCrearActivo = _mensajes.isNotEmpty &&
+        _mensajes.last['confirmacion'] is Map &&
+        (_mensajes.last['confirmacion'] as Map)['tipoAccion'] == 'CREAR_CONVOCATORIA' &&
+        _mensajes.last['confirmacionResuelta'] != true;
+    final draftAEnviar = (esAccionCatalogoOLote && !tieneCrearActivo) ? null : _activeConvocatoriaDraft;
+
     final resp = await ApiService.chatCopiloto(
       mensaje: texto,
       historial: historial,
       rutaActual: widget.rutaActual,
-      draftConvocatoria: _activeConvocatoriaDraft,
+      draftConvocatoria: draftAEnviar,
       contextoActivo: _contextoActivo,
       tienePortadaAdjunta: adjuntaBytes != null,
       nombrePortadaAdjunta: adjuntaNombre,

@@ -2019,30 +2019,50 @@ class ApiService {
   }) async {
     try {
       final headers = await _headers();
-      final res = await http
-          .post(
-            Uri.parse('$baseUrl/copiloto/chat'),
-            headers: headers,
-            body: jsonEncode({
-              'mensaje': mensaje.trim(),
-              'historial': historial ?? [],
-              'rutaActual': rutaActual ?? '/dashboard',
-              if (draftConvocatoria != null && draftConvocatoria.isNotEmpty)
-                'draftConvocatoria': draftConvocatoria,
-              if (contextoActivo != null && contextoActivo.isNotEmpty)
-                'contextoActivo': contextoActivo,
-              if (tienePortadaAdjunta) 'tienePortadaAdjunta': true,
-              if (nombrePortadaAdjunta != null && nombrePortadaAdjunta.isNotEmpty)
-                'nombrePortadaAdjunta': nombrePortadaAdjunta,
-            }),
-          )
-          .timeout(const Duration(seconds: 45));
+      final payload = jsonEncode({
+        'mensaje': mensaje.trim(),
+        'historial': historial ?? [],
+        'rutaActual': rutaActual ?? '/dashboard',
+        if (draftConvocatoria != null && draftConvocatoria.isNotEmpty)
+          'draftConvocatoria': draftConvocatoria,
+        if (contextoActivo != null && contextoActivo.isNotEmpty)
+          'contextoActivo': contextoActivo,
+        if (tienePortadaAdjunta) 'tienePortadaAdjunta': true,
+        if (nombrePortadaAdjunta != null && nombrePortadaAdjunta.isNotEmpty)
+          'nombrePortadaAdjunta': nombrePortadaAdjunta,
+      });
 
-      if (res.statusCode == 200) {
-        return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      for (int intento = 0; intento < 2; intento++) {
+        final res = await http
+            .post(
+              Uri.parse('$baseUrl/copiloto/chat'),
+              headers: headers,
+              body: payload,
+            )
+            .timeout(const Duration(seconds: 60));
+
+        if (res.statusCode == 200) {
+          final decoded = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final msg = (decoded['mensaje'] ?? '').toString().toLowerCase();
+          final esTransitorio = decoded['accion'] == 'NONE' &&
+              (msg.contains('inconveniente') || msg.contains('problema temporal'));
+          if (esTransitorio && intento == 0) {
+            await Future.delayed(const Duration(milliseconds: 700));
+            continue;
+          }
+          return decoded;
+        }
+        if (intento == 0 && res.statusCode >= 500) {
+          await Future.delayed(const Duration(milliseconds: 700));
+          continue;
+        }
+        return {
+          'mensaje': 'No pude procesar tu solicitud (HTTP ${res.statusCode}). Intenta de nuevo.',
+          'accion': 'NONE',
+        };
       }
       return {
-        'mensaje': 'No pude procesar tu solicitud (HTTP ${res.statusCode}). Intenta de nuevo.',
+        'mensaje': 'Ocurrió un inconveniente temporal al procesar tu solicitud. Inténtalo de nuevo.',
         'accion': 'NONE',
       };
     } catch (e) {
