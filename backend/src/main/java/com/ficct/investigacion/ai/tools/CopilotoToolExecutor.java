@@ -113,21 +113,29 @@ public class CopilotoToolExecutor {
     public String ejecutar(String fnName, String argsRaw, User user, String rutaActual, CopilotoResponse response, Map<String, Object> draftConvocatoria, Map<String, Object> contextoActivo) {
         try {
             JsonNode args = objectMapper.readTree(argsRaw != null && !argsRaw.isBlank() ? argsRaw : "{}");
+            String rutaEfectiva = rutaActual;
+            if ((rutaEfectiva == null || !rutaEfectiva.matches(".*\\/convocatorias\\/\\d+.*"))
+                    && contextoActivo != null
+                    && contextoActivo.get("convocatoriaActiva") instanceof Map<?, ?> ca
+                    && ca.get("id") instanceof Number n) {
+                rutaEfectiva = "/dashboard/convocatorias/" + n.longValue();
+            }
             return switch (fnName) {
                 case "consultar_mis_aulas_y_pendientes" -> ejecutarConsultarAulas(user, response);
                 case "navegar_a" -> ejecutarNavegar(args, user, response);
                 case "gestionar_tarea_modulo" -> tareasLoteHandler.ejecutar(args, user, response, contextoActivo);
-                case "marcar_tarea_biblioteca" -> tareasLoteHandler.marcarParaBiblioteca(args, user, rutaActual, response);
+                case "marcar_tarea_biblioteca" -> tareasLoteHandler.marcarParaBiblioteca(args, user, rutaEfectiva, response);
                 case "gestionar_convocatoria" -> convocatoriasLoteHandler.ejecutar(args, user, response);
                 case "consultar_convocatorias" -> convocatoriasConsultaHandler.ejecutar(args, user);
+                case "consultar_detalle_convocatoria" -> convocatoriasConsultaHandler.consultarDetalle(args, user, response, contextoActivo);
                 case "gestionar_plantilla_tarea" -> plantillasFechasHandler.ejecutar(args, user, response);
                 case "consultar_plantillas" -> plantillasGestionHandler.consultar(args);
                 case "asignar_plantilla_a_eventos" -> plantillasGestionHandler.asignarAEventos(args, user, response, contextoActivo);
                 case "gestionar_plantilla_estructura" -> plantillasGestionHandler.gestionarEstructura(args, user, response);
-                case "gestionar_grupos" -> gruposEquiposHandler.ejecutar(args, user, rutaActual, response);
-                case "gestionar_inscripciones" -> inscripcionesHandler.ejecutar(args, user, rutaActual, response);
-                case "seguimiento_y_notas" -> seguimientoNotasHandler.ejecutar(args, user, rutaActual, response);
-                case "jurados_y_resumen_pdf" -> juradosEvaluacionHandler.ejecutar(args, user, rutaActual, response);
+                case "gestionar_grupos" -> gruposEquiposHandler.ejecutar(args, user, rutaEfectiva, response);
+                case "gestionar_inscripciones" -> inscripcionesHandler.ejecutar(args, user, rutaEfectiva, response);
+                case "seguimiento_y_notas" -> seguimientoNotasHandler.ejecutar(args, user, rutaEfectiva, response);
+                case "jurados_y_resumen_pdf" -> juradosEvaluacionHandler.ejecutar(args, user, rutaEfectiva, response);
                 case "gestionar_usuarios_admin" -> usuariosAdminHandler.ejecutar(args, user, response);
                 case "buscar_biblioteca" -> bibliotecaBusquedaHandler.ejecutar(args, response);
                 case "gestionar_notificaciones" -> notificacionesHandler.ejecutar(args, user);

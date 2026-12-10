@@ -118,6 +118,14 @@ public class CopilotoService {
         messages.add(Map.of("role", "user", "content", request.getMensaje()));
 
         List<Map<String, Object>> tools = toolRegistry.obtenerToolsPorRamaYRol(rama, user.getRol());
+        if (!esSolicitudDeNavegacionExplicita(request.getMensaje())) {
+            tools = tools.stream()
+                    .filter(t -> {
+                        Object fn = t.get("function");
+                        return !(fn instanceof Map<?, ?> fm && "navegar_a".equals(fm.get("name")));
+                    })
+                    .toList();
+        }
         boolean tieneDraftConvocatoria = "CONVOCATORIAS".equals(rama)
                 && request.getDraftConvocatoria() != null
                 && !request.getDraftConvocatoria().isEmpty();
@@ -219,10 +227,16 @@ public class CopilotoService {
         return "¿En qué actividad o módulo te gustaría trabajar ahora?";
     }
 
+    private boolean esSolicitudDeNavegacionExplicita(String mensaje) {
+        if (mensaje == null) return false;
+        String m = mensaje.toLowerCase(Locale.ROOT);
+        return m.matches(".*\\b(ir a|ll[eé]vame|ve a|abre|abrir|navega|mu[eé]strame la vista|mu[eé]strame la pantalla|mu[eé]strame la secci[oó]n)\\b.*");
+    }
+
     private boolean requiereToolObligatoria(String mensaje) {
         if (mensaje == null) return false;
         String m = mensaje.toLowerCase(Locale.ROOT);
-        return m.matches(".*\\b(habilita|habilite|deshabilita|deshabilite|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|publica|publique|publicar|publicadas|borrador|borradores|archiva|aprueba|rechaza|genera|exporta|lista|muestra|pasa|pasar|mueve|mover|vuelve|volver|duplica|duplicar|clona|clonar|pon|ponle|configura|foto|portada|imagen|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
+        return m.matches(".*\\b(habilita|habilite|deshabilita|deshabilite|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|publica|publique|publicar|publicadas|borrador|borradores|archiva|aprueba|rechaza|genera|exporta|lista|muestra|pasa|pasar|mueve|mover|vuelve|volver|duplica|duplicar|clona|clonar|pon|ponle|configura|foto|portada|imagen|docente|docentes|jurado|jurados|admitidos|inscritos|entregas|revisar|calificar|detalle|quien|quienes|qui[eé]n|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
     }
 
     private String clasificarRama(CopilotoRequest request, User user) {

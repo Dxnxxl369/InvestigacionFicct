@@ -17,15 +17,15 @@ public class CopilotoToolRegistry {
 
         Set<String> permitidasPorRol = switch (rol) {
             case ESTUDIANTE -> Set.of(
-                    "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "gestionar_grupos",
+                    "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "consultar_detalle_convocatoria", "gestionar_grupos",
                     "buscar_biblioteca", "gestionar_notificaciones", "navegar_a"
             );
             case JURADO -> Set.of(
-                    "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "jurados_y_resumen_pdf",
+                    "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "consultar_detalle_convocatoria", "jurados_y_resumen_pdf",
                     "buscar_biblioteca", "gestionar_notificaciones", "navegar_a"
             );
             case DOCENTE -> Set.of(
-                    "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "navegar_a",
+                    "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "consultar_detalle_convocatoria", "navegar_a",
                     "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "gestionar_convocatoria",
                     "gestionar_grupos", "gestionar_inscripciones",
                     "seguimiento_y_notas", "jurados_y_resumen_pdf",
@@ -34,7 +34,7 @@ public class CopilotoToolRegistry {
                     "editar_convocatoria", "duplicar_convocatoria"
             );
             case ADMIN -> Set.of(
-                    "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "navegar_a",
+                    "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "consultar_detalle_convocatoria", "navegar_a",
                     "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "gestionar_convocatoria",
                     "gestionar_plantilla_tarea", "consultar_plantillas",
                     "asignar_plantilla_a_eventos", "gestionar_plantilla_estructura",
@@ -48,16 +48,16 @@ public class CopilotoToolRegistry {
         };
 
         Set<String> transversales = Set.of(
-                "consultar_mis_aulas_y_pendientes", "consultar_convocatorias",
+                "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "consultar_detalle_convocatoria",
                 "buscar_biblioteca", "navegar_a"
         );
 
         Set<String> ramaTools = switch (rama) {
-            case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "seguimiento_y_notas", "navegar_a");
+            case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "consultar_detalle_convocatoria", "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "seguimiento_y_notas", "navegar_a");
             case "PLANTILLAS" -> Set.of("consultar_plantillas", "asignar_plantilla_a_eventos", "gestionar_plantilla_estructura", "gestionar_plantilla_tarea", "navegar_a");
-            case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "editar_convocatoria", "duplicar_convocatoria", "consultar_convocatorias", "gestionar_convocatoria", "marcar_tarea_biblioteca", "consultar_plantillas", "navegar_a");
-            case "GRUPOS_INSCRIPCIONES" -> Set.of("gestionar_grupos", "gestionar_inscripciones", "navegar_a");
-            case "JURADOS_REPORTES" -> Set.of("jurados_y_resumen_pdf", "generar_reporte_pdf", "seguimiento_y_notas", "consultar_mis_aulas_y_pendientes", "navegar_a");
+            case "CONVOCATORIAS" -> Set.of("proponer_crear_convocatoria", "editar_convocatoria", "duplicar_convocatoria", "consultar_convocatorias", "consultar_detalle_convocatoria", "gestionar_convocatoria", "marcar_tarea_biblioteca", "consultar_plantillas", "navegar_a");
+            case "GRUPOS_INSCRIPCIONES" -> Set.of("gestionar_grupos", "gestionar_inscripciones", "consultar_detalle_convocatoria", "navegar_a");
+            case "JURADOS_REPORTES" -> Set.of("jurados_y_resumen_pdf", "generar_reporte_pdf", "seguimiento_y_notas", "consultar_mis_aulas_y_pendientes", "consultar_detalle_convocatoria", "navegar_a");
             default -> Set.of("buscar_biblioteca", "gestionar_notificaciones", "gestionar_usuarios_admin", "navegar_a");
         };
 
@@ -121,6 +121,13 @@ public class CopilotoToolRegistry {
                                 "tipoConvocatoria", Map.of("type", "string", "enum", List.of("FERIA", "HACKATHON", "CONCURSO", "INVESTIGACION", "TODAS")),
                                 "estado", Map.of("type", "string", "enum", List.of("BORRADOR", "PUBLICADA", "FINALIZADA", "TODOS")),
                                 "titulo", Map.of("type", "string")
+                        )),
+
+                tool("consultar_detalle_convocatoria",
+                        "Obtiene la radiografía completa de una convocatoria específica (o de convocatoriaActiva en CONTEXTO_TRABAJO_ACTIVO): docentes a cargo, jurados designados, admitidos, solicitudes pendientes, grupos, módulos, tareas y entregas pendientes por revisar/calificar.",
+                        List.of(),
+                        Map.of(
+                                "titulo", Map.of("type", "string", "description", "Título parcial o completo (opcional si ya hay convocatoriaActiva en CONTEXTO_TRABAJO_ACTIVO)")
                         )),
 
                 tool("gestionar_convocatoria",
