@@ -542,9 +542,9 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Archivar Convocatoria'),
+        title: const Text('Finalizar y Archivar'),
         content: Text(
-          '¿Desea archivar "${widget.curso.titulo}"? El área pasará a modo solo lectura.',
+          '¿Estás seguro de finalizar y archivar "${widget.curso.titulo}"?\n\nYa no se admitirán nuevas entregas de estudiantes ni evaluaciones de jurados, y los proyectos marcados se publicarán automáticamente en la Biblioteca Virtual.',
         ),
         actions: [
           TextButton(
@@ -580,7 +580,7 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
                 }
               }
             },
-            child: const Text('Archivar'),
+            child: const Text('Finalizar y Archivar'),
           ),
         ],
       ),

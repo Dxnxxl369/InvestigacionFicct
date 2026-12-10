@@ -28,6 +28,7 @@ import {
   ChevronRight,
   ArrowLeft,
   FolderKanban,
+  X,
   BookOpen,
   Award,
   ClipboardList,
@@ -171,6 +172,7 @@ export default function ConvocatoriaDetallePage() {
     totalTareas?: number;
   } | null>(null);
   const [eliminandoItem, setEliminandoItem] = useState(false);
+  const [showModalFinalizar, setShowModalFinalizar] = useState(false);
 
   // Estados de interacción en pestaña Grupos
   const [selectedGrupoRadioId, setSelectedGrupoRadioId] = useState<number | null>(null);
@@ -560,6 +562,7 @@ export default function ConvocatoriaDetallePage() {
         "success"
       );
       setItemAEliminar(null);
+      setShowModalFinalizar(false);
       await cargarDatos();
     } catch (err: any) {
       toast(err.message || "Error al archivar área", "error");
@@ -1021,6 +1024,65 @@ export default function ConvocatoriaDetallePage() {
           toast={toast}
         />
 
+        {/* Modal de Confirmación de Finalizar y Archivar */}
+        {showModalFinalizar && convocatoria && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in-0 duration-200">
+            <div className="bg-paper border border-line rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+              <div className="p-5 border-b border-line flex items-center justify-between bg-paper-sunken/40">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-accent/15 border border-accent/25 text-accent flex items-center justify-center shrink-0">
+                    <Archive className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-serif font-bold text-ink">
+                      Finalizar y archivar convocatoria
+                    </h3>
+                    <p className="text-xs text-ink-faint">
+                      Cierre oficial y publicación en Biblioteca
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowModalFinalizar(false)}
+                  disabled={eliminandoItem}
+                  className="p-1.5 text-ink-faint hover:text-ink rounded-lg hover:bg-paper-sunken transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-6 space-y-3">
+                <p className="text-sm text-ink-soft leading-relaxed">
+                  ¿Estás seguro de finalizar y archivar{" "}
+                  <span className="font-bold text-ink">&ldquo;{convocatoria.titulo}&rdquo;</span>?
+                </p>
+                <div className="p-3.5 rounded-xl border border-amber-500/25 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                  Una vez finalizada, <strong>ya no se admitirán nuevas entregas de estudiantes ni evaluaciones de jurados</strong>. Los proyectos marcados pasarán automáticamente a la Biblioteca Virtual.
+                </div>
+              </div>
+              <div className="p-4 border-t border-line bg-paper-sunken/30 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowModalFinalizar(false)}
+                  disabled={eliminandoItem}
+                  className="px-4 py-2 rounded-xl border border-line text-xs font-semibold text-ink-soft hover:text-ink hover:bg-paper-sunken transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleArchivarConvocatoriaDesdeModal()}
+                  disabled={eliminandoItem}
+                  className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center gap-1.5"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  {eliminandoItem ? "Finalizando..." : "Finalizar y Archivar"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Modal de Confirmación de Eliminación */}
         {itemAEliminar && (
           <ConfirmarEliminacionModal
@@ -1106,15 +1168,7 @@ export default function ConvocatoriaDetallePage() {
                   {convocatoria.estado !== "FINALIZADA" && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setItemAEliminar({
-                          tipo: "CONVOCATORIA",
-                          id: convocatoria.id,
-                          titulo: convocatoria.titulo,
-                          totalParticipantes: participantes.length,
-                          totalTareas: tareas.length,
-                        });
-                      }}
+                      onClick={() => setShowModalFinalizar(true)}
                       className="px-3 py-2 bg-paper hover:bg-paper-sunken border border-line text-ink-soft hover:text-ink rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                       title="Finalizar actividad y publicar entregas seleccionadas en Biblioteca"
                     >
@@ -1560,6 +1614,65 @@ export default function ConvocatoriaDetallePage() {
             setPerfilUsuarioModalData(null);
           }}
         />
+
+        {/* Modal de Confirmación de Finalizar y Archivar */}
+        {showModalFinalizar && convocatoria && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in-0 duration-200">
+            <div className="bg-paper border border-line rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+              <div className="p-5 border-b border-line flex items-center justify-between bg-paper-sunken/40">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-accent/15 border border-accent/25 text-accent flex items-center justify-center shrink-0">
+                    <Archive className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-serif font-bold text-ink">
+                      Finalizar y archivar convocatoria
+                    </h3>
+                    <p className="text-xs text-ink-faint">
+                      Cierre oficial y publicación en Biblioteca
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowModalFinalizar(false)}
+                  disabled={eliminandoItem}
+                  className="p-1.5 text-ink-faint hover:text-ink rounded-lg hover:bg-paper-sunken transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-6 space-y-3">
+                <p className="text-sm text-ink-soft leading-relaxed">
+                  ¿Estás seguro de finalizar y archivar{" "}
+                  <span className="font-bold text-ink">&ldquo;{convocatoria.titulo}&rdquo;</span>?
+                </p>
+                <div className="p-3.5 rounded-xl border border-amber-500/25 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                  Una vez finalizada, <strong>ya no se admitirán nuevas entregas de estudiantes ni evaluaciones de jurados</strong>. Los proyectos marcados pasarán automáticamente a la Biblioteca Virtual.
+                </div>
+              </div>
+              <div className="p-4 border-t border-line bg-paper-sunken/30 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowModalFinalizar(false)}
+                  disabled={eliminandoItem}
+                  className="px-4 py-2 rounded-xl border border-line text-xs font-semibold text-ink-soft hover:text-ink hover:bg-paper-sunken transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleArchivarConvocatoriaDesdeModal()}
+                  disabled={eliminandoItem}
+                  className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center gap-1.5"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  {eliminandoItem ? "Finalizando..." : "Finalizar y Archivar"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Modal de Confirmación de Eliminación */}
         {itemAEliminar && (
