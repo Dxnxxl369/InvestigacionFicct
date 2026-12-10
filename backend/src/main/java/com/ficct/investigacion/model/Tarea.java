@@ -57,6 +57,9 @@ public class Tarea {
     @Column(name = "publicar_en_biblioteca", nullable = false, columnDefinition = "boolean default false")
     private boolean publicarEnBiblioteca = false;
 
+    @Column(name = "portada_biblioteca", nullable = false, columnDefinition = "boolean default false")
+    private boolean portadaBiblioteca = false;
+
     @Column(name = "visible_estudiantes")
     private Boolean visibleEstudiantes;
 
@@ -229,6 +232,9 @@ public class Tarea {
 
     public boolean isPublicarEnBiblioteca() { return publicarEnBiblioteca; }
     public void setPublicarEnBiblioteca(boolean publicarEnBiblioteca) { this.publicarEnBiblioteca = publicarEnBiblioteca; }
+
+    public boolean isPortadaBiblioteca() { return portadaBiblioteca; }
+    public void setPortadaBiblioteca(boolean portadaBiblioteca) { this.portadaBiblioteca = portadaBiblioteca; }
 
     public Boolean getVisibleEstudiantes() { return visibleEstudiantes; }
     public void setVisibleEstudiantes(Boolean visibleEstudiantes) { this.visibleEstudiantes = visibleEstudiantes; }

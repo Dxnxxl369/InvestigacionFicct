@@ -19,6 +19,7 @@ public class TareaDTO {
     private boolean habilitada;
     private boolean visibleJurados;
     private boolean publicarEnBiblioteca;
+    private boolean portadaBiblioteca;
     private String tiposArchivosPermitidos;
     private Integer tamanoMaximoMb;
     private Double puntajeMaximo;
@@ -277,5 +278,13 @@ public class TareaDTO {
 
     public void setPublicarEnBiblioteca(boolean publicarEnBiblioteca) {
         this.publicarEnBiblioteca = publicarEnBiblioteca;
+    }
+
+    public boolean isPortadaBiblioteca() {
+        return portadaBiblioteca;
+    }
+
+    public void setPortadaBiblioteca(boolean portadaBiblioteca) {
+        this.portadaBiblioteca = portadaBiblioteca;
     }
 }

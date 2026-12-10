@@ -16,6 +16,7 @@ import {
   Users,
   CheckCircle,
   BookOpen,
+  Image as ImageIcon,
 } from "lucide-react";
 import {
   ConvocatoriaDTO,
@@ -42,6 +43,7 @@ interface TabTareasProps {
   modoEdicion?: boolean;
   onToggleModuloActivo?: (m: ModuloDTO) => void;
   onTogglePublicarBiblioteca?: (t: TareaDTO) => void;
+  onTogglePortadaBiblioteca?: (t: TareaDTO) => void;
   tareas: TareaDTO[];
   modulos: ModuloDTO[];
   actividadesGrupo: ActividadGrupoDTO[];
@@ -71,6 +73,7 @@ export default function TabTareas({
   modoEdicion = false,
   onToggleModuloActivo,
   onTogglePublicarBiblioteca,
+  onTogglePortadaBiblioteca,
   tareas,
   modulos,
   actividadesGrupo,
@@ -465,6 +468,11 @@ export default function TabTareas({
                               <BookOpen className="w-2.5 h-2.5" /> Para Biblioteca
                             </span>
                           )}
+                          {t.portadaBiblioteca && (
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 inline-flex items-center gap-1">
+                              <ImageIcon className="w-2.5 h-2.5" /> Portada
+                            </span>
+                          )}
                         </div>
                         <p className="text-[11px] text-ink-soft flex items-center gap-2 flex-wrap">
                           <span>Vence: {formatMoodleDateShort(t.fechaEntrega || t.fechaLimite)}</span>
@@ -525,6 +533,24 @@ export default function TabTareas({
                                 >
                                   <BookOpen className="w-3 h-3" />
                                   <span className="hidden md:inline">{t.publicarEnBiblioteca ? "En Biblioteca" : "Biblioteca"}</span>
+                                </button>
+                              )}
+                              {modoEdicion && onTogglePortadaBiblioteca && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onTogglePortadaBiblioteca(t);
+                                  }}
+                                  title={t.portadaBiblioteca ? "Quitar como portada de Biblioteca" : "Usar la imagen entregada en esta tarea como portada en Biblioteca al finalizar"}
+                                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors cursor-pointer ${
+                                    t.portadaBiblioteca
+                                      ? "bg-amber-600 text-white border-amber-600 hover:bg-amber-700"
+                                      : "bg-paper text-ink-soft border-line hover:text-amber-600 hover:border-amber-300"
+                                  }`}
+                                >
+                                  <ImageIcon className="w-3 h-3" />
+                                  <span className="hidden md:inline">Portada</span>
                                 </button>
                               )}
                               <button
@@ -796,6 +822,11 @@ export default function TabTareas({
                           <BookOpen className="w-2.5 h-2.5" /> Para Biblioteca
                         </span>
                       )}
+                      {t.portadaBiblioteca && (
+                        <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 inline-flex items-center gap-1">
+                          <ImageIcon className="w-2.5 h-2.5" /> Portada
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-ink-soft flex items-center gap-2 flex-wrap">
                       <span>Vence: {formatMoodleDateShort(t.fechaEntrega || t.fechaLimite)}</span>
@@ -856,6 +887,24 @@ export default function TabTareas({
                             >
                               <BookOpen className="w-3 h-3" />
                               <span className="hidden md:inline">{t.publicarEnBiblioteca ? "En Biblioteca" : "Biblioteca"}</span>
+                            </button>
+                          )}
+                          {modoEdicion && onTogglePortadaBiblioteca && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onTogglePortadaBiblioteca(t);
+                              }}
+                              title={t.portadaBiblioteca ? "Quitar como portada de Biblioteca" : "Usar la imagen entregada en esta tarea como portada en Biblioteca al finalizar"}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors cursor-pointer ${
+                                t.portadaBiblioteca
+                                  ? "bg-amber-600 text-white border-amber-600 hover:bg-amber-700"
+                                  : "bg-paper text-ink-soft border-line hover:text-amber-600 hover:border-amber-300"
+                              }`}
+                            >
+                              <ImageIcon className="w-3 h-3" />
+                              <span className="hidden md:inline">Portada</span>
                             </button>
                           )}
                           <button

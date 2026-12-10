@@ -398,6 +398,21 @@ export default function ConvocatoriaDetallePage() {
     }
   }, [toast]);
 
+  const handleTogglePortadaBiblioteca = useCallback(async (t: TareaDTO) => {
+    try {
+      const actualizada = await api.togglePortadaBibliotecaTarea(t.id);
+      setTareas((prev) => prev.map((item) => (item.id === t.id ? actualizada : item)));
+      toast(
+        actualizada.portadaBiblioteca
+          ? `"${t.titulo}" marcada como portada para Biblioteca al finalizar.`
+          : `"${t.titulo}" desmarcada como portada de Biblioteca.`,
+        "success"
+      );
+    } catch (err: any) {
+      toast(err?.message || "No se pudo actualizar la configuración de Portada.", "error");
+    }
+  }, [toast]);
+
   useEffect(() => {
     if (user?.rol === "JURADO") router.replace("/dashboard/jurado");
     else cargarDatos();
@@ -1242,6 +1257,7 @@ export default function ConvocatoriaDetallePage() {
             modoEdicion={modoEdicion}
             onToggleModuloActivo={handleToggleModuloActivo}
             onTogglePublicarBiblioteca={handleTogglePublicarBiblioteca}
+            onTogglePortadaBiblioteca={handleTogglePortadaBiblioteca}
             tareas={tareas}
             modulos={modulos}
             actividadesGrupo={actividadesGrupo}

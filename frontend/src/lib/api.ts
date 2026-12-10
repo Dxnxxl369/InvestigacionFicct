@@ -1100,6 +1100,7 @@ export interface TareaDTO {
   habilitada: boolean;
   visibleJurados: boolean;
   publicarEnBiblioteca?: boolean;
+  portadaBiblioteca?: boolean;
   tiposArchivosPermitidos: string;
   tamanoMaximoMb: number;
   puntajeMaximo: number;
@@ -1137,6 +1138,7 @@ export interface TareaRequest {
   esGrupal?: boolean;
   visibleJurados?: boolean;
   publicarEnBiblioteca?: boolean;
+  portadaBiblioteca?: boolean;
   actividadGrupoId?: number;
   // Mejoras: null = no tocar; [] = borrar; lista = reemplazar
   rubrica?: CriterioRequest[] | null;
@@ -1192,6 +1194,14 @@ export const tareasAPI = {
 
   async togglePublicarBiblioteca(id: number): Promise<TareaDTO> {
     const res = await fetch(`${API_BASE_URL}/tareas/${id}/biblioteca`, {
+      method: "PUT",
+      headers: { ...getAuthHeader() },
+    });
+    return handleResponse<TareaDTO>(res);
+  },
+
+  async togglePortadaBiblioteca(id: number): Promise<TareaDTO> {
+    const res = await fetch(`${API_BASE_URL}/tareas/${id}/portada-biblioteca`, {
       method: "PUT",
       headers: { ...getAuthHeader() },
     });
@@ -1843,6 +1853,7 @@ export const api = {
   updateTarea: tareasAPI.update,
   toggleHabilitarTarea: tareasAPI.toggleHabilitar,
   togglePublicarBibliotecaTarea: tareasAPI.togglePublicarBiblioteca,
+  togglePortadaBibliotecaTarea: tareasAPI.togglePortadaBiblioteca,
   entregarTarea: tareasAPI.submitEntrega,
   getEntregasTarea: tareasAPI.getEntregas,
   getAnalisisIaEntrega: tareasAPI.getAnalisisIa,

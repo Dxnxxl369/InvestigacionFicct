@@ -357,6 +357,20 @@ public class TareaService {
         return toDTO(saved, user);
     }
 
+    public TareaDTO togglePortadaBiblioteca(Long tareaId, String userEmail) {
+        User user = getUserByEmail(userEmail);
+        Tarea tarea = tareaRepository.findById(tareaId)
+                .orElseThrow(() -> new IllegalArgumentException("Tarea no encontrada con ID: " + tareaId));
+
+        if (!puedeDocenteGestionarTarea(tarea.getConvocatoria(), user)) {
+            throw new AccessDeniedException("Solo un docente a cargo o administrador puede marcar tareas como portada.");
+        }
+
+        tarea.setPortadaBiblioteca(!tarea.isPortadaBiblioteca());
+        Tarea saved = tareaRepository.save(tarea);
+        return toDTO(saved, user);
+    }
+
     @Transactional(readOnly = true)
     public List<TareaDTO> listarPorConvocatoria(Long convocatoriaId, String userEmail) {
         User user = getUserByEmail(userEmail);
@@ -1280,6 +1294,7 @@ public class TareaService {
         dto.setHabilitada(tarea.isHabilitada());
         dto.setVisibleJurados(tarea.isVisibleJurados());
         dto.setPublicarEnBiblioteca(tarea.isPublicarEnBiblioteca());
+        dto.setPortadaBiblioteca(tarea.isPortadaBiblioteca());
         dto.setTiposArchivosPermitidos(tarea.getTiposArchivosPermitidos());
         dto.setTamanoMaximoMb(tarea.getTamanoMaximoMb());
         dto.setPuntajeMaximo(tarea.getPuntajeMaximo());

@@ -282,6 +282,7 @@ public class BibliotecaService {
         if (tareasBiblioteca.isEmpty()) return 0;
 
         BibliotecaCategoria categoriaConv = obtenerOCrearCategoriaConvocatoria(convocatoria.getTipo());
+        Map<String, ArchivoEntregaLeido> portadasPorClave = recopilarPortadasPorProyecto(convocatoria);
         Set<String> proyectosProcesados = new HashSet<>();
         int publicados = 0;
 
@@ -371,6 +372,15 @@ public class BibliotecaService {
                     }
                     doc.setNombreArchivo(nombreArch);
                     doc.setRutaArchivo(rutaDest);
+                    ArchivoEntregaLeido portadaLeida = portadasPorClave.get(claveProyecto);
+                    if (portadaLeida != null) {
+                        String extImg = detectarExtensionImagen(portadaLeida.bytes(), portadaLeida.nombreArchivo());
+                        if (extImg != null) {
+                            String rutaPortada = UUID.randomUUID() + "." + extImg;
+                            Files.write(resolver(rutaPortada), portadaLeida.bytes(), StandardOpenOption.CREATE_NEW);
+                            doc.setRutaPortada(rutaPortada);
+                        }
+                    }
                     doc.setTextoExtraido(texto.substring(0, Math.min(texto.length(), 100_000)));
                     doc.setPublicado(true);
                     documentos.save(doc);
@@ -417,12 +427,68 @@ public class BibliotecaService {
 
     private record ArchivoEntregaLeido(String nombreArchivo, byte[] bytes) {}
 
+    private Map<String, ArchivoEntregaLeido> recopilarPortadasPorProyecto(Convocatoria convocatoria) {
+        Map<String, ArchivoEntregaLeido> mapa = new HashMap<>();
+        List<Tarea> tareasPortada = tareas.findByConvocatoriaOrderByCreatedAtDesc(convocatoria).stream()
+                .filter(Tarea::isPortadaBiblioteca)
+                .toList();
+        for (Tarea t : tareasPortada) {
+            for (EntregaTarea e : entregas.findByTareaOrderByFechaEntregaDesc(t)) {
+                String clave = resolverClaveProyecto(e);
+                if (clave == null || mapa.containsKey(clave)) continue;
+                ArchivoEntregaLeido img = leerImagenEntrega(e.getArchivoUrl(), e.getNombreArchivo());
+                if (img != null && detectarExtensionImagen(img.bytes(), img.nombreArchivo()) != null) {
+                    mapa.put(clave, img);
+                }
+            }
+        }
+        return mapa;
+    }
+
+    private String resolverClaveProyecto(EntregaTarea entrega) {
+        if (entrega.getFeriaPostulacion() != null) return "FERIA:" + entrega.getFeriaPostulacion().getId();
+        if (entrega.getGrupo() != null) return "GRUPO:" + entrega.getGrupo().getId();
+        if (entrega.getEstudiante() != null) return "EST:" + entrega.getEstudiante().getId();
+        return null;
+    }
+
+    private ArchivoEntregaLeido leerImagenEntrega(String rawUrls, String rawNombres) {
+        if (rawUrls == null || rawUrls.isBlank()) return null;
+        String[] urls = rawUrls.split(",");
+        String[] nombres = rawNombres != null ? rawNombres.split(",") : new String[0];
+        for (int i = 0; i < urls.length; i++) {
+            String u = urls[i].trim();
+            if (u.isEmpty()) continue;
+            String n = (i < nombres.length && !nombres[i].trim().isEmpty()) ? nombres[i].trim() : "portada.jpg";
+            ArchivoEntregaLeido leido = leerBytesDesdeUrlOName(u, n);
+            if (leido != null && detectarExtensionImagen(leido.bytes(), leido.nombreArchivo()) != null) {
+                return leido;
+            }
+        }
+        return null;
+    }
+
+    private String detectarExtensionImagen(byte[] bytes, String nombreArchivo) {
+        if (bytes == null || bytes.length < 4) return null;
+        if (bytes.length >= 8 && (bytes[0] & 0xff) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N'
+                && bytes[3] == 'G' && bytes[4] == 13 && bytes[5] == 10 && bytes[6] == 26 && bytes[7] == 10) {
+            return "png";
+        }
+        if ((bytes[0] & 0xff) == 0xff && (bytes[1] & 0xff) == 0xd8 && (bytes[2] & 0xff) == 0xff) {
+            return "jpg";
+        }
+        if (bytes.length >= 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F'
+                && bytes[3] == 'F' && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
+            return "webp";
+        }
+        return null;
+    }
+
     private ArchivoEntregaLeido leerBytesEntrega(String rawUrls, String rawNombres) {
         if (rawUrls == null || rawUrls.isBlank()) return null;
         String[] urls = rawUrls.split(",");
         String[] nombres = rawNombres != null ? rawNombres.split(",") : new String[0];
 
-        // Priorizar el primer archivo PDF si la entrega tiene varios adjuntos
         int chosenIdx = -1;
         for (int i = 0; i < urls.length; i++) {
             String u = urls[i].trim();
@@ -440,7 +506,10 @@ public class BibliotecaService {
         String nombreElegido = chosenIdx < nombres.length && !nombres[chosenIdx].trim().isEmpty()
                 ? nombres[chosenIdx].trim()
                 : "documento.pdf";
+        return leerBytesDesdeUrlOName(urlElegida, nombreElegido);
+    }
 
+    private ArchivoEntregaLeido leerBytesDesdeUrlOName(String urlElegida, String nombreElegido) {
         Path local = resolverArchivoEntrega(urlElegida);
         if (local != null && Files.isRegularFile(local)) {
             try {

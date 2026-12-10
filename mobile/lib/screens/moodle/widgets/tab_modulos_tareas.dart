@@ -25,6 +25,7 @@ class TabModulosYTareas extends StatelessWidget {
   final Function(TareaModel)? onEliminarTarea;
   final Function(int) onToggleHabilitarTarea;
   final Function(int)? onTogglePublicarBiblioteca;
+  final Function(int)? onTogglePortadaBiblioteca;
   final VoidCallback onSwitchToGruposTab;
 
   const TabModulosYTareas({
@@ -48,6 +49,7 @@ class TabModulosYTareas extends StatelessWidget {
     this.onEliminarTarea,
     required this.onToggleHabilitarTarea,
     this.onTogglePublicarBiblioteca,
+    this.onTogglePortadaBiblioteca,
     required this.onSwitchToGruposTab,
   });
 
@@ -486,6 +488,28 @@ class TabModulosYTareas extends StatelessWidget {
                                                 ),
                                                 const SizedBox(width: 2),
                                               ],
+                                              if (modoEdicion && onTogglePortadaBiblioteca != null) ...[
+                                                InkWell(
+                                                  borderRadius: BorderRadius.circular(6),
+                                                  onTap: () => onTogglePortadaBiblioteca!(tarea.id),
+                                                  child: Tooltip(
+                                                    message: tarea.portadaBiblioteca
+                                                        ? 'Quitar como portada de Biblioteca'
+                                                        : 'Usar imagen entregada como portada en Biblioteca al finalizar',
+                                                    child: Padding(
+                                                      padding: const EdgeInsets.all(4),
+                                                      child: Icon(
+                                                        Icons.image_outlined,
+                                                        size: 16,
+                                                        color: tarea.portadaBiblioteca
+                                                            ? Colors.amber.shade700
+                                                            : AppTheme.inkFaint,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 2),
+                                              ],
                                               InkWell(
                                                 borderRadius: BorderRadius.circular(6),
                                                 onTap: () => onToggleHabilitarTarea(tarea.id),
@@ -564,6 +588,31 @@ class TabModulosYTareas extends StatelessWidget {
                                                     fontSize: 9.5,
                                                     fontWeight: FontWeight.w600,
                                                     color: Colors.indigo,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                        if (tarea.portadaBiblioteca) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                                            decoration: BoxDecoration(
+                                              color: Colors.amber.withValues(alpha: 0.14),
+                                              borderRadius: BorderRadius.circular(5),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.image_outlined, size: 10, color: Colors.amber.shade800),
+                                                const SizedBox(width: 3),
+                                                Text(
+                                                  'Portada',
+                                                  style: TextStyle(
+                                                    fontSize: 9.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Colors.amber.shade800,
                                                   ),
                                                 ),
                                               ],

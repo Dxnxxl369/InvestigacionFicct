@@ -880,6 +880,26 @@ class ApiService {
     }
   }
 
+  // Docente / Admin: Alternar portada en Biblioteca de una tarea al finalizar
+  static Future<bool?> togglePortadaBibliotecaTarea(int tareaId) async {
+    try {
+      final headers = await _headers();
+      final res = await http.put(
+        Uri.parse('$baseUrl/tareas/$tareaId/portada-biblioteca'),
+        headers: headers,
+      ).timeout(const Duration(seconds: 6));
+
+      if (res.statusCode == 200) {
+        final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        return body['portadaBiblioteca'] == true;
+      }
+      return null;
+    } catch (e) {
+      debugPrint('[ApiService] Error al alternar portada en tarea $tareaId: $e');
+      return null;
+    }
+  }
+
   // Docente / Admin: Eliminar Tarea en PostgreSQL
   static Future<Map<String, dynamic>> eliminarTarea(int tareaId, {bool forzar = false}) async {
     try {

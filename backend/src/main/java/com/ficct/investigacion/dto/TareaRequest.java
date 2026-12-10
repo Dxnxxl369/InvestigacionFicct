@@ -28,6 +28,7 @@ public class TareaRequest {
     private boolean habilitada = true;
     private Boolean visibleJurados;
     private Boolean publicarEnBiblioteca;
+    private Boolean portadaBiblioteca;
 
     private String tiposArchivosPermitidos = ".pdf, .docx, .zip";
 
@@ -47,6 +48,14 @@ public class TareaRequest {
 
     public void setPublicarEnBiblioteca(Boolean publicarEnBiblioteca) {
         this.publicarEnBiblioteca = publicarEnBiblioteca;
+    }
+
+    public Boolean getPortadaBiblioteca() {
+        return portadaBiblioteca;
+    }
+
+    public void setPortadaBiblioteca(Boolean portadaBiblioteca) {
+        this.portadaBiblioteca = portadaBiblioteca;
     }
 
     public TareaRequest() {

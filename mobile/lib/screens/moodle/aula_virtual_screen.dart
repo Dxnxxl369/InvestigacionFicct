@@ -1433,6 +1433,24 @@ class _AulaVirtualScreenState extends State<AulaVirtualScreen> {
                           _loadModulos();
                         }
                       },
+                      onTogglePortadaBiblioteca: (id) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final nuevoEstado = await ApiService.togglePortadaBibliotecaTarea(id);
+                        if (!mounted) return;
+                        if (nuevoEstado != null) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              backgroundColor: const Color(0xFFD97706),
+                              content: Text(
+                                nuevoEstado
+                                    ? 'Tarea marcada como portada para Biblioteca al finalizar.'
+                                    : 'Tarea desmarcada como portada de Biblioteca.',
+                              ),
+                            ),
+                          );
+                          _loadModulos();
+                        }
+                      },
                       onSwitchToGruposTab: () {
                         setState(() => _currentTab = 1);
                       },
