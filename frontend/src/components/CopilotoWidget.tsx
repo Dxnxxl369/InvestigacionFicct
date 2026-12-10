@@ -102,6 +102,7 @@ export default function CopilotoWidget() {
     }
   });
   const [draftConvocatoria, setDraftConvocatoria] = useState<Record<string, any> | null>(null);
+  const [contextoActivo, setContextoActivo] = useState<Record<string, any> | null>(null);
   const [portadaCache, setPortadaCache] = useState<{ dataUrl: string; name: string } | null>(null);
   const [portadaModalOpen, setPortadaModalOpen] = useState(false);
   const [errorVoz, setErrorVoz] = useState<string | null>(null);
@@ -117,6 +118,7 @@ export default function CopilotoWidget() {
   const nombreCorto = user?.nombre ? user.nombre.split(" ")[0] : "Hola";
   const cacheKey = `copiloto_chat_cache_${user?.id || "guest"}`;
   const draftKey = `copiloto_draft_conv_${user?.id || "guest"}`;
+  const ctxKey = `copiloto_ctx_cache_${user?.id || "guest"}`;
   const portadaCacheKey = `copiloto_portada_cache_${user?.id || "guest"}`;
   const posKey = `copiloto_bubble_pos_${user?.id || "guest"}`;
 
@@ -205,6 +207,13 @@ export default function CopilotoWidget() {
   // Hidratar conversacion + borradores desde sessionStorage al recargar (F5)
   useEffect(() => {
     if (typeof window === "undefined") return;
+    try {
+      const savedCtx = sessionStorage.getItem(ctxKey);
+      if (savedCtx) {
+        const parsedCtx = JSON.parse(savedCtx);
+        if (parsedCtx && typeof parsedCtx === "object") setContextoActivo(parsedCtx);
+      }
+    } catch {}
     try {
       const savedPortada = sessionStorage.getItem(portadaCacheKey);
       if (savedPortada) {
@@ -383,7 +392,13 @@ export default function CopilotoWidget() {
           historial: historialParaApi,
           rutaActual: pathname,
           draftConvocatoria: draftConvocatoria || undefined,
+          contextoActivo: contextoActivo || undefined,
         });
+
+        if (resp.contextoActivo && typeof resp.contextoActivo === "object") {
+          setContextoActivo(resp.contextoActivo);
+          try { sessionStorage.setItem(ctxKey, JSON.stringify(resp.contextoActivo)); } catch {}
+        }
 
         if (resp.confirmacionPendiente?.tipoAccion === "CREAR_CONVOCATORIA" && resp.confirmacionPendiente.datosConvocatoria) {
           const nextDraft = resp.confirmacionPendiente.datosConvocatoria;
@@ -524,7 +539,12 @@ export default function CopilotoWidget() {
         fechaEntrega: conf.fechaEntrega || null,
         fechaCorte: conf.fechaCorte || null,
         datosConvocatoria: datosConvocatoriaFinal,
+        contextoActivo: contextoActivo || undefined,
       });
+      if (resp.contextoActivo && typeof resp.contextoActivo === "object") {
+        setContextoActivo(resp.contextoActivo);
+        try { sessionStorage.setItem(ctxKey, JSON.stringify(resp.contextoActivo)); } catch {}
+      }
       if (conf.tipoAccion === "CREAR_CONVOCATORIA" || conf.tipoAccion === "EDITAR_CONVOCATORIA") {
         setDraftConvocatoria(null);
         try { sessionStorage.removeItem(draftKey); } catch {}
@@ -701,10 +721,13 @@ export default function CopilotoWidget() {
     const welcome = [crearBienvenida()];
     setMensajes(welcome);
     setDraftConvocatoria(null);
+    setContextoActivo(null);
+    limpiarPortadaCache();
     setErrorVoz(null);
     try {
       sessionStorage.removeItem(cacheKey);
       sessionStorage.removeItem(draftKey);
+      sessionStorage.removeItem(ctxKey);
     } catch {}
   };
 

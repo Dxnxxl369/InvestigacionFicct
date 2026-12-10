@@ -73,8 +73,13 @@ public class CopilotoService {
     }
 
     private String ejecutarHarnessCopiloto(CopilotoRequest request, User user, CopilotoResponse response) throws Exception {
+        Map<String, Object> contextoActivo = request.getContextoActivo() != null
+                ? new LinkedHashMap<>(request.getContextoActivo())
+                : new LinkedHashMap<>();
+        response.setContextoActivo(contextoActivo);
+
         String rama = clasificarRama(request, user);
-        String systemPrompt = promptBuilder.construirSystemPromptPorRama(user, request.getRutaActual(), rama, request.getDraftConvocatoria());
+        String systemPrompt = promptBuilder.construirSystemPromptPorRama(user, request.getRutaActual(), rama, request.getDraftConvocatoria(), contextoActivo);
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt));
 
@@ -94,8 +99,10 @@ public class CopilotoService {
         boolean tieneDraftConvocatoria = "CONVOCATORIAS".equals(rama)
                 && request.getDraftConvocatoria() != null
                 && !request.getDraftConvocatoria().isEmpty();
+        boolean tieneContextoActivo = !contextoActivo.isEmpty()
+                && !"CHARLA".equals(rama);
         boolean forzarTool = !"CHARLA".equals(rama)
-                && (tieneDraftConvocatoria || requiereToolObligatoria(request.getMensaje()));
+                && (tieneDraftConvocatoria || tieneContextoActivo || requiereToolObligatoria(request.getMensaje()));
         Set<String> llamadasPrevias = new HashSet<>();
 
         for (int iter = 0; iter < MAX_ITERACIONES; iter++) {
@@ -131,7 +138,7 @@ public class CopilotoService {
                         output = "{\"ok\":false,\"info\":\"Esta misma consulta ya se ejecutó en este turno. Usa los datos ya obtenidos para responder al usuario.\"}";
                     } else {
                         huboNuevaLlamada = true;
-                        output = toolExecutor.ejecutar(fnName, argsRaw, user, request.getRutaActual(), response, request.getDraftConvocatoria());
+                        output = toolExecutor.ejecutar(fnName, argsRaw, user, request.getRutaActual(), response, request.getDraftConvocatoria(), contextoActivo);
                         if ("navegar_a".equals(fnName) && "NAVEGAR".equals(response.getAccion())) {
                             return "Listo, te redirijo a la sección solicitada.";
                         }
@@ -179,7 +186,7 @@ public class CopilotoService {
     private boolean requiereToolObligatoria(String mensaje) {
         if (mensaje == null) return false;
         String m = mensaje.toLowerCase(Locale.ROOT);
-        return m.matches(".*\\b(habilita|deshabilita|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|publica|publique|publicar|publicadas|borrador|borradores|archiva|aprueba|rechaza|genera|exporta|lista|muestra|pasa|pasar|mueve|mover|vuelve|volver|duplica|duplicar|clona|clonar|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
+        return m.matches(".*\\b(habilita|habilite|deshabilita|deshabilite|activa|desactiva|crea|crear|elimina|borrar|renombra|agrega|quita|cambia|edita|asigna|publica|publique|publicar|publicadas|borrador|borradores|archiva|aprueba|rechaza|genera|exporta|lista|muestra|pasa|pasar|mueve|mover|vuelve|volver|duplica|duplicar|clona|clonar|pon|ponle|configura|cuantas|cuántas|cuantos|cuántos|hay|tiene|tengo|faltan|pendientes|ir a|llevame|llévame)\\b.*");
     }
 
     private String clasificarRama(CopilotoRequest request, User user) {
@@ -193,6 +200,12 @@ public class CopilotoService {
         if (request.getDraftConvocatoria() != null && !request.getDraftConvocatoria().isEmpty()) {
             if (!msg.contains("reporte") && !msg.contains("pdf") && !msg.contains("biblioteca")) {
                 return "CONVOCATORIAS";
+            }
+        }
+        if (request.getContextoActivo() != null && !request.getContextoActivo().isEmpty()) {
+            if ((msg.contains("tarea") || msg.contains("fecha") || msg.contains("entrega") || msg.contains("cierre") || msg.contains("corte") || msg.contains("ponle") || msg.contains("algunas"))
+                    && !msg.contains("reporte") && !msg.contains("pdf") && !msg.contains("crear plantilla") && !msg.contains("agrega una tarea")) {
+                return "AULAS_TAREAS";
             }
         }
         if (msg.contains("plantilla") || msg.contains("primer avance") || msg.contains("segundo avance") || msg.contains("presentación final") || msg.contains("presentacion final")) {

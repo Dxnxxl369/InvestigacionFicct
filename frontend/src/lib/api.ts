@@ -1869,6 +1869,7 @@ export interface CopilotoRequest {
   historial?: CopilotoChatMessage[];
   rutaActual?: string;
   draftConvocatoria?: Record<string, any> | null;
+  contextoActivo?: Record<string, any> | null;
 }
 
 export interface CopilotoOpcionNavegacion {
@@ -1913,6 +1914,7 @@ export interface CopilotoConfirmarAccionRequest {
   fechaEntrega?: string | null;
   fechaCorte?: string | null;
   datosConvocatoria?: Record<string, any> | null;
+  contextoActivo?: Record<string, any> | null;
 }
 
 export interface CopilotoReporteGenerado {
@@ -1931,6 +1933,7 @@ export interface CopilotoResponse {
   opciones: CopilotoOpcionNavegacion[];
   confirmacionPendiente?: CopilotoConfirmacionPendiente | null;
   reporteGenerado?: CopilotoReporteGenerado | null;
+  contextoActivo?: Record<string, any> | null;
 }
 
 export const copilotoAPI = {

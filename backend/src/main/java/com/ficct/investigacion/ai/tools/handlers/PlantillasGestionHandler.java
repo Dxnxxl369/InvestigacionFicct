@@ -159,6 +159,10 @@ public class PlantillasGestionHandler {
     }
 
     public String asignarAEventos(JsonNode args, User user, CopilotoResponse response) throws Exception {
+        return asignarAEventos(args, user, response, null);
+    }
+
+    public String asignarAEventos(JsonNode args, User user, CopilotoResponse response, Map<String, Object> contextoActivo) throws Exception {
         if (user.getRol() != Rol.ADMIN) {
             return "{\"ok\":false,\"error\":\"Solo Administradores pueden asignar o habilitar plantillas.\"}";
         }
@@ -232,6 +236,18 @@ public class PlantillasGestionHandler {
 
             response.setAccion("CONFIRMAR_ACCION");
             response.setConfirmacionPendiente(conf);
+            if (contextoActivo != null) {
+                contextoActivo.put("plantillaActiva", Map.of("id", plantilla.id(), "titulo", plantilla.titulo()));
+                if (matches.size() == 1) {
+                    Convocatoria unica = matches.get(0);
+                    contextoActivo.put("convocatoriaActiva", Map.of(
+                            "id", unica.getId(),
+                            "titulo", unica.getTitulo(),
+                            "tipo", unica.getTipo().name()
+                    ));
+                }
+                response.setContextoActivo(contextoActivo);
+            }
 
             return objectMapper.writeValueAsString(Map.of(
                     "ok", true,

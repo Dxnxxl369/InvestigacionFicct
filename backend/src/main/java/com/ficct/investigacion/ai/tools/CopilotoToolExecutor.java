@@ -107,18 +107,22 @@ public class CopilotoToolExecutor {
     }
 
     public String ejecutar(String fnName, String argsRaw, User user, String rutaActual, CopilotoResponse response, Map<String, Object> draftConvocatoria) {
+        return ejecutar(fnName, argsRaw, user, rutaActual, response, draftConvocatoria, null);
+    }
+
+    public String ejecutar(String fnName, String argsRaw, User user, String rutaActual, CopilotoResponse response, Map<String, Object> draftConvocatoria, Map<String, Object> contextoActivo) {
         try {
             JsonNode args = objectMapper.readTree(argsRaw != null && !argsRaw.isBlank() ? argsRaw : "{}");
             return switch (fnName) {
                 case "consultar_mis_aulas_y_pendientes" -> ejecutarConsultarAulas(user, response);
                 case "navegar_a" -> ejecutarNavegar(args, user, response);
-                case "gestionar_tarea_modulo" -> tareasLoteHandler.ejecutar(args, user, response);
+                case "gestionar_tarea_modulo" -> tareasLoteHandler.ejecutar(args, user, response, contextoActivo);
                 case "marcar_tarea_biblioteca" -> tareasLoteHandler.marcarParaBiblioteca(args, user, rutaActual, response);
                 case "gestionar_convocatoria" -> convocatoriasLoteHandler.ejecutar(args, user, response);
                 case "consultar_convocatorias" -> convocatoriasConsultaHandler.ejecutar(args, user);
                 case "gestionar_plantilla_tarea" -> plantillasFechasHandler.ejecutar(args, user, response);
                 case "consultar_plantillas" -> plantillasGestionHandler.consultar(args);
-                case "asignar_plantilla_a_eventos" -> plantillasGestionHandler.asignarAEventos(args, user, response);
+                case "asignar_plantilla_a_eventos" -> plantillasGestionHandler.asignarAEventos(args, user, response, contextoActivo);
                 case "gestionar_plantilla_estructura" -> plantillasGestionHandler.gestionarEstructura(args, user, response);
                 case "gestionar_grupos" -> gruposEquiposHandler.ejecutar(args, user, rutaActual, response);
                 case "gestionar_inscripciones" -> inscripcionesHandler.ejecutar(args, user, rutaActual, response);

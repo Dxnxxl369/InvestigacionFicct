@@ -26,6 +26,7 @@ public class CopilotoDTO {
         private String rutaActual;
         private List<ChatMessage> historial;
         private java.util.Map<String, Object> draftConvocatoria;
+        private java.util.Map<String, Object> contextoActivo;
 
         public String getMensaje() { return mensaje; }
         public void setMensaje(String mensaje) { this.mensaje = mensaje; }
@@ -35,6 +36,8 @@ public class CopilotoDTO {
         public void setHistorial(List<ChatMessage> historial) { this.historial = historial; }
         public java.util.Map<String, Object> getDraftConvocatoria() { return draftConvocatoria; }
         public void setDraftConvocatoria(java.util.Map<String, Object> draftConvocatoria) { this.draftConvocatoria = draftConvocatoria; }
+        public java.util.Map<String, Object> getContextoActivo() { return contextoActivo; }
+        public void setContextoActivo(java.util.Map<String, Object> contextoActivo) { this.contextoActivo = contextoActivo; }
     }
 
     public static class OpcionNavegacion {
@@ -158,6 +161,7 @@ public class CopilotoDTO {
         private String fechaEntrega;
         private String fechaCorte;
         private java.util.Map<String, Object> datosConvocatoria;
+        private java.util.Map<String, Object> contextoActivo;
 
         public String getTipoAccion() { return tipoAccion; }
         public void setTipoAccion(String tipoAccion) { this.tipoAccion = tipoAccion; }
@@ -177,6 +181,8 @@ public class CopilotoDTO {
         public void setFechaCorte(String fechaCorte) { this.fechaCorte = fechaCorte; }
         public java.util.Map<String, Object> getDatosConvocatoria() { return datosConvocatoria; }
         public void setDatosConvocatoria(java.util.Map<String, Object> datosConvocatoria) { this.datosConvocatoria = datosConvocatoria; }
+        public java.util.Map<String, Object> getContextoActivo() { return contextoActivo; }
+        public void setContextoActivo(java.util.Map<String, Object> contextoActivo) { this.contextoActivo = contextoActivo; }
     }
 
     public static class ReporteGeneradoDTO {
@@ -216,6 +222,7 @@ public class CopilotoDTO {
         private List<OpcionNavegacion> opciones = new ArrayList<>();
         private ConfirmacionPendiente confirmacionPendiente;
         private ReporteGeneradoDTO reporteGenerado;
+        private java.util.Map<String, Object> contextoActivo;
 
         public String getMensaje() { return mensaje; }
         public void setMensaje(String mensaje) { this.mensaje = mensaje; }
@@ -231,5 +238,7 @@ public class CopilotoDTO {
         public void setConfirmacionPendiente(ConfirmacionPendiente confirmacionPendiente) { this.confirmacionPendiente = confirmacionPendiente; }
         public ReporteGeneradoDTO getReporteGenerado() { return reporteGenerado; }
         public void setReporteGenerado(ReporteGeneradoDTO reporteGenerado) { this.reporteGenerado = reporteGenerado; }
+        public java.util.Map<String, Object> getContextoActivo() { return contextoActivo; }
+        public void setContextoActivo(java.util.Map<String, Object> contextoActivo) { this.contextoActivo = contextoActivo; }
     }
 }

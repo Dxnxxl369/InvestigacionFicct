@@ -37,6 +37,10 @@ public class CopilotoPromptBuilder {
     }
 
     public String construirSystemPromptPorRama(User user, String rutaActual, String rama, Map<String, Object> draftConvocatoria) {
+        return construirSystemPromptPorRama(user, rutaActual, rama, draftConvocatoria, null);
+    }
+
+    public String construirSystemPromptPorRama(User user, String rutaActual, String rama, Map<String, Object> draftConvocatoria, Map<String, Object> contextoActivo) {
         String contextoPantalla = contextResolver.describirContextoRuta(rutaActual, user);
         String guiaRama = switch (rama) {
             case "AULAS_TAREAS" -> "- Pendientes/aulas -> `consultar_mis_aulas_y_pendientes`.\n- Habilitar/cerrar/fechas tareas -> `gestionar_tarea_modulo`.\n- Marcar o quitar tarea para publicar en Biblioteca al finalizar -> `marcar_tarea_biblioteca`.\n- Quién falta entregar o exportar notas -> `seguimiento_y_notas`.\n- Ir a vista -> `navegar_a`.";
@@ -59,6 +63,11 @@ public class CopilotoPromptBuilder {
                 bloqueDraft = "\nBORRADOR_CONVOCATORIA_ACTIVO=" + limpio + "\n- Si el usuario agrega o corrige datos de esta convocatoria, llama a `proponer_crear_convocatoria` con los campos nuevos; no repitas preguntas ya respondidas.";
             }
         }
+        String bloqueContexto = "";
+        if (contextoActivo != null && !contextoActivo.isEmpty()) {
+            bloqueContexto = "\nCONTEXTO_TRABAJO_ACTIVO=" + contextoActivo
+                    + "\n- Si el usuario se refiere a \"esa feria\", \"esa convocatoria\", \"esa plantilla\", \"ese módulo\" o \"esas/algunas tareas\", usa automáticamente los datos de CONTEXTO_TRABAJO_ACTIVO (pásalos como aulaNombre, moduloNombre o tareaTitulo a la tool correspondiente sin volver a preguntar lo que ya está en contexto).";
+        }
         return """
                 Eres el Copiloto IA de FICCT - UAGRM.
                 Fecha: %s | Usuario: %s %s | Rol: %s | Ubicación: %s
@@ -68,7 +77,7 @@ public class CopilotoPromptBuilder {
                 - Cuando una herramienta genere un formulario interactivo, borrador precargado o tarjeta de confirmación (crear/editar convocatoria, configurar tareas/plantillas, cambiar estados o aprobar), responde en UNA sola línea breve (ej. "He rellenado los datos."); PROHIBIDO repetir campos, pasos o explicaciones previas porque la interfaz ya muestra el formulario.
                 - PROHIBIDO mencionar rutas "/dashboard...", IDs, SQL, tablas Markdown inventadas con "[campo]" ni sugerir notas numéricas.
                 - Usa las herramientas disponibles cuando necesites datos reales; puedes encadenar varias consultas si necesitas información previa antes de responder o actuar. NUNCA inventes datos ni afirmes haber ejecutado un cambio sin llamar antes a la herramienta. No generes PDF si solo hacen una pregunta simple.
-                %s%s
+                %s%s%s
                 """.formatted(
                 LocalDate.now(),
                 user.getNombre(),
@@ -76,7 +85,8 @@ public class CopilotoPromptBuilder {
                 user.getRol().name(),
                 contextoPantalla,
                 guiaRama,
-                bloqueDraft
+                bloqueDraft,
+                bloqueContexto
         );
     }
 

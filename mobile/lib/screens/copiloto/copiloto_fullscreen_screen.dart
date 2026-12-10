@@ -54,11 +54,13 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   bool _ttsActivo = true;
   String _vozPerfil = 'natural';
   Map<String, dynamic>? _activeConvocatoriaDraft;
+  Map<String, dynamic>? _contextoActivo;
   Uint8List? _cachedCoverBytes;
   String? _cachedCoverName;
 
   String get _cacheKey => 'copiloto_mobile_cache_${widget.userId ?? 0}';
   String get _draftKey => 'copiloto_mobile_conv_draft_${widget.userId ?? 0}';
+  String get _ctxKey => 'copiloto_mobile_ctx_${widget.userId ?? 0}';
   String get _coverCacheKey => 'copiloto_mobile_cover_cache_${widget.userId ?? 0}';
 
   List<String> get _sugerencias {
@@ -127,6 +129,7 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       final savedEnabled = prefs.getBool('copiloto_mobile_voice_enabled');
       final savedProfile = prefs.getString('copiloto_mobile_voice_profile');
       final savedDraft = prefs.getString(_draftKey);
+      final savedCtx = prefs.getString(_ctxKey);
       final savedCover = prefs.getString(_coverCacheKey);
       if (!mounted) return;
       setState(() {
@@ -135,6 +138,10 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
         if (savedDraft != null && savedDraft.isNotEmpty) {
           final parsed = jsonDecode(savedDraft);
           if (parsed is Map) _activeConvocatoriaDraft = Map<String, dynamic>.from(parsed);
+        }
+        if (savedCtx != null && savedCtx.isNotEmpty) {
+          final parsedCtx = jsonDecode(savedCtx);
+          if (parsedCtx is Map) _contextoActivo = Map<String, dynamic>.from(parsedCtx);
         }
         if (savedCover != null && savedCover.isNotEmpty) {
           final parsedCover = jsonDecode(savedCover);
@@ -527,10 +534,15 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
   Future<void> _limpiarChat() async {
     setState(() {
       _mensajes = [_mensajeBienvenida()];
+      _activeConvocatoriaDraft = null;
+      _contextoActivo = null;
     });
+    await _limpiarPortadaCache();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cacheKey);
+      await prefs.remove(_draftKey);
+      await prefs.remove(_ctxKey);
     } catch (_) {}
   }
 
@@ -589,9 +601,14 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       historial: historial,
       rutaActual: widget.rutaActual,
       draftConvocatoria: _activeConvocatoriaDraft,
+      contextoActivo: _contextoActivo,
     );
 
     if (!mounted) return;
+    if (resp['contextoActivo'] is Map) {
+      _contextoActivo = Map<String, dynamic>.from(resp['contextoActivo'] as Map);
+      SharedPreferences.getInstance().then((p) => p.setString(_ctxKey, jsonEncode(_contextoActivo)));
+    }
 
     final accion = (resp['accion'] ?? 'NONE').toString();
     if (resp['confirmacionPendiente'] is Map) {
@@ -739,7 +756,12 @@ class _CopilotoFullscreenScreenState extends State<CopilotoFullscreenScreen>
       'fechaEntrega': conf['fechaEntrega'],
       'fechaCorte': conf['fechaCorte'],
       if (datosConvocatoriaFinal != null) 'datosConvocatoria': datosConvocatoriaFinal,
+      if (_contextoActivo != null && _contextoActivo!.isNotEmpty) 'contextoActivo': _contextoActivo,
     });
+    if (resp['contextoActivo'] is Map) {
+      _contextoActivo = Map<String, dynamic>.from(resp['contextoActivo'] as Map);
+      SharedPreferences.getInstance().then((p) => p.setString(_ctxKey, jsonEncode(_contextoActivo)));
+    }
     if (conf['tipoAccion'] == 'CREAR_CONVOCATORIA' ||
         conf['tipoAccion'] == 'EDITAR_CONVOCATORIA') {
       _activeConvocatoriaDraft = null;

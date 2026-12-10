@@ -122,6 +122,10 @@ public class TareasLoteHandler {
     }
 
     public String ejecutar(JsonNode args, User user, CopilotoResponse response) throws Exception {
+        return ejecutar(args, user, response, null);
+    }
+
+    public String ejecutar(JsonNode args, User user, CopilotoResponse response, Map<String, Object> contextoActivo) throws Exception {
         if (user.getRol() != Rol.ADMIN && user.getRol() != Rol.DOCENTE) {
             return "{\"ok\":false,\"error\":\"Solo Docentes o Administradores pueden habilitar, cerrar o editar tareas.\"}";
         }
@@ -131,15 +135,35 @@ public class TareasLoteHandler {
         String aulaQuery = normalizar(args.path("aulaNombre").asText(""));
         String moduloQuery = normalizar(args.path("moduloNombre").asText(""));
         String tareaQuery = normalizar(args.path("tareaTitulo").asText(""));
+
+        if (contextoActivo != null) {
+            if (aulaQuery.isBlank() && contextoActivo.get("convocatoriaActiva") instanceof Map<?, ?> ca && ca.get("titulo") != null) {
+                aulaQuery = normalizar(String.valueOf(ca.get("titulo")));
+            }
+            if (moduloQuery.isBlank()) {
+                if (contextoActivo.get("moduloActivo") instanceof Map<?, ?> ma && ma.get("titulo") != null) {
+                    moduloQuery = normalizar(String.valueOf(ma.get("titulo")));
+                } else if (contextoActivo.get("plantillaActiva") instanceof Map<?, ?> pa && pa.get("titulo") != null) {
+                    moduloQuery = normalizar(String.valueOf(pa.get("titulo")));
+                }
+            }
+        }
+
         boolean aplicarATodas = args.path("aplicarATodas").asBoolean(false)
                 || tareaQuery.isBlank()
                 || "todas".equals(tareaQuery)
                 || "todos".equals(tareaQuery)
+                || "algunas".equals(tareaQuery)
                 || "all".equals(tareaQuery);
 
         String fHabInput = normalizarFechaInput(args.path("fechaHabilitacion").asText(""), "00:00");
         String fEntInput = normalizarFechaInput(args.path("fechaEntrega").asText(""), "23:59");
         String fCorInput = normalizarFechaInput(args.path("fechaCorte").asText(""), "23:59");
+        if (contextoActivo != null && contextoActivo.get("fechasPendientes") instanceof Map<?, ?> fp) {
+            if (fHabInput == null && fp.get("fechaHabilitacion") != null) fHabInput = String.valueOf(fp.get("fechaHabilitacion"));
+            if (fEntInput == null && fp.get("fechaEntrega") != null) fEntInput = String.valueOf(fp.get("fechaEntrega"));
+            if (fCorInput == null && fp.get("fechaCorte") != null) fCorInput = String.valueOf(fp.get("fechaCorte"));
+        }
 
         List<ConvocatoriaDTO> areas = user.getRol() == Rol.ADMIN
                 ? convocatoriaService.listarAdmin()
@@ -181,20 +205,30 @@ public class TareasLoteHandler {
         List<TareaMatch> mejores = candidatos.stream().filter(m -> m.score == maxScore).toList();
 
         if (mejores.size() > 1) {
-            List<OpcionNavegacion> opciones = mejores.stream()
-                    .map(m -> new OpcionNavegacion(
+            List<ItemConfirmacion> items = mejores.stream()
+                    .map(m -> new ItemConfirmacion(
+                            m.tarea.getId(),
                             m.tarea.getTitulo(),
-                            m.area.getTitulo() + (m.tarea.getModuloTitulo() != null ? " · " + m.tarea.getModuloTitulo() : ""),
-                            "/dashboard/convocatorias/" + m.area.getId() + "?tab=tareas",
-                            m.tarea.isHabilitada() ? "Habilitada" : "Deshabilitada",
-                            "NAVEGAR"
+                            m.area.getTitulo() + " · " + (m.tarea.getModuloTitulo() != null ? m.tarea.getModuloTitulo() : "General"),
+                            true
                     ))
                     .toList();
-            response.setOpciones(opciones);
-            response.setAccion("MOSTRAR_OPCIONES");
+            ConfirmacionPendiente confLote = new ConfirmacionPendiente();
+            confLote.setTipoAccion("GESTIONAR_TAREAS_LOTE");
+            confLote.setTargetId(items.get(0).getId());
+            confLote.setHabilitada("HABILITAR".equals(accion) ? Boolean.TRUE : "DESHABILITAR".equals(accion) ? Boolean.FALSE : null);
+            confLote.setTitulo("Configurar " + items.size() + " tarea(s) coincidentes");
+            confLote.setDetalle("Marca las tareas a las que deseas aplicar el cambio:");
+            confLote.setItems(items);
+            confLote.setFechaHabilitacion(fHabInput);
+            confLote.setFechaEntrega(fEntInput);
+            confLote.setFechaCorte(fCorInput);
+            response.setAccion("CONFIRMAR_ACCION");
+            response.setConfirmacionPendiente(confLote);
             return objectMapper.writeValueAsString(Map.of(
-                    "ok", false,
-                    "error", "Encontré " + mejores.size() + " tareas coincidentes. Pide al usuario indicar de cuál aula o módulo desea configurarla."
+                    "ok", true,
+                    "requiereConfirmacion", true,
+                    "cantidadTareas", items.size()
             ));
         }
 

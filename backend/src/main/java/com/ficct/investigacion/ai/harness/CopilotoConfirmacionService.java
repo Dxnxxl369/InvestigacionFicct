@@ -82,6 +82,10 @@ public class CopilotoConfirmacionService {
         }
 
         CopilotoResponse resp = new CopilotoResponse();
+        Map<String, Object> ctx = req.getContextoActivo() != null
+                ? new java.util.LinkedHashMap<>(req.getContextoActivo())
+                : new java.util.LinkedHashMap<>();
+        resp.setContextoActivo(ctx);
 
         switch (req.getTipoAccion()) {
             case "GESTIONAR_TAREAS_LOTE" -> {
@@ -308,6 +312,25 @@ public class CopilotoConfirmacionService {
                         if (!tareasDelModulo.isEmpty()) {
                             tareaRepository.saveAll(tareasDelModulo);
                         }
+                        List<Map<String, Object>> tareasCtx = tareasDelModulo.stream()
+                                .limit(12)
+                                .map(t -> Map.<String, Object>of("id", t.getId(), "titulo", t.getTitulo()))
+                                .toList();
+                        ctx.put("convocatoriaActiva", Map.of(
+                                "id", conv.getId(),
+                                "titulo", conv.getTitulo(),
+                                "tipo", conv.getTipo().name()
+                        ));
+                        ctx.put("plantillaActiva", Map.of(
+                                "id", plantilla.id(),
+                                "titulo", plantilla.titulo()
+                        ));
+                        ctx.put("moduloActivo", Map.of(
+                                "id", moduloTarget.getId(),
+                                "titulo", moduloTarget.getTitulo()
+                        ));
+                        ctx.put("tareasRecientes", tareasCtx);
+                        ctx.put("ultimaOperacion", "Habilitó plantilla " + plantilla.titulo() + " en " + conv.getTitulo());
                     }
                     aplicadas++;
                 }
@@ -504,6 +527,12 @@ public class CopilotoConfirmacionService {
                     estadoDest = "BORRADOR";
                 }
                 resp.setMensaje("Convocatoria \"" + titulo + "\" creada en estado " + estadoDest + ".");
+                ctx.put("convocatoriaActiva", Map.of(
+                        "id", creada.getId(),
+                        "titulo", titulo,
+                        "tipo", tipo.name()
+                ));
+                ctx.put("ultimaOperacion", "Creó convocatoria " + titulo);
             }
             default -> throw new IllegalArgumentException("Acción de confirmación no soportada.");
         }
