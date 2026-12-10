@@ -3,8 +3,8 @@ package com.ficct.investigacion.controller;
 import com.ficct.investigacion.service.BibliotecaService;
 import com.ficct.investigacion.service.BibliotecaService.*;
 import com.ficct.investigacion.service.BibliotecaValores;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -98,7 +98,7 @@ public class BibliotecaController {
         boolean admin = usuario != null && usuario.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
         ArchivoDatos datos = service.archivo(id, admin);
         if (usuario != null && !admin) service.registrarAcceso(usuario.getUsername(), id, descargar);
-        Resource pdf = new UrlResource(datos.ruta().toUri());
+        Resource pdf = new ByteArrayResource(datos.bytes());
         ContentDisposition disposition = (descargar ? ContentDisposition.attachment() : ContentDisposition.inline())
                 .filename(datos.nombreArchivo(), StandardCharsets.UTF_8).build();
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
@@ -110,7 +110,7 @@ public class BibliotecaController {
                                             @AuthenticationPrincipal UserDetails usuario) throws MalformedURLException {
         boolean admin = usuario != null && usuario.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
         ArchivoDatos datos = service.portada(id, admin);
-        Resource imagen = new UrlResource(datos.ruta().toUri());
+        Resource imagen = new ByteArrayResource(datos.bytes());
         String nombre = datos.nombreArchivo();
         MediaType tipo = nombre.endsWith(".png") ? MediaType.IMAGE_PNG
                 : nombre.endsWith(".webp") ? MediaType.parseMediaType("image/webp") : MediaType.IMAGE_JPEG;

@@ -29,8 +29,7 @@ public class BibliotecaService {
     private final FeriaPostulacionRepository postulaciones;
     private final UserRepository usuarios;
     private final RecomendadorBibliotecaService recomendador;
-    private final Path uploadsRoot;
-    private final Path directorio;
+    private final StorageService storageService;
     private ModuloRepository modulos;
     private TareaRepository tareas;
     private EntregaTareaRepository entregas;
@@ -39,7 +38,7 @@ public class BibliotecaService {
                              BibliotecaLecturaRepository lecturas,
                              ConvocatoriaParticipanteRepository participantes, FeriaPostulacionRepository postulaciones,
                              UserRepository usuarios, RecomendadorBibliotecaService recomendador,
-                             @Value("${app.upload.dir:uploads}") String uploads) {
+                             StorageService storageService) {
         this.categorias = categorias;
         this.documentos = documentos;
         this.lecturas = lecturas;
@@ -47,8 +46,7 @@ public class BibliotecaService {
         this.postulaciones = postulaciones;
         this.usuarios = usuarios;
         this.recomendador = recomendador;
-        this.uploadsRoot = Paths.get(uploads).toAbsolutePath().normalize();
-        this.directorio = this.uploadsRoot.resolve("biblioteca");
+        this.storageService = storageService;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -66,7 +64,7 @@ public class BibliotecaService {
     public record CategoriaRequest(String nombre, String descripcion) {}
     public record DocumentoRequest(Long categoriaId, String titulo, String descripcion, String area,
                                    String nivel, Boolean publicado) {}
-    public record ArchivoDatos(Path ruta, String nombreArchivo) {}
+    public record ArchivoDatos(byte[] bytes, String nombreArchivo) {}
 
     @Transactional(readOnly = true)
     public List<CategoriaDatos> listarCategorias() {
@@ -200,9 +198,13 @@ public class BibliotecaService {
     public ArchivoDatos archivo(Long id, boolean admin) {
         BibliotecaDocumento documento = buscarDocumento(id);
         if (!admin && !documento.isPublicado()) throw new NoSuchElementException("Documento no disponible.");
-        Path ruta = resolver(documento.getRutaArchivo());
-        if (!Files.isRegularFile(ruta)) throw new NoSuchElementException("El PDF no está disponible.");
-        return new ArchivoDatos(ruta, documento.getNombreArchivo());
+        try {
+            byte[] bytes = storageService.readBytes("biblioteca/" + validarRutaRelativa(documento.getRutaArchivo()));
+            if (bytes == null) throw new NoSuchElementException("El PDF no está disponible.");
+            return new ArchivoDatos(bytes, documento.getNombreArchivo());
+        } catch (IOException ex) {
+            throw new NoSuchElementException("El PDF no está disponible.");
+        }
     }
 
     @Transactional
@@ -227,9 +229,14 @@ public class BibliotecaService {
         BibliotecaDocumento documento = buscarDocumento(id);
         if (!admin && !documento.isPublicado()) throw new NoSuchElementException("Documento no disponible.");
         if (documento.getRutaPortada() == null) throw new NoSuchElementException("Portada no disponible.");
-        Path ruta = resolver(documento.getRutaPortada());
-        if (!Files.isRegularFile(ruta)) throw new NoSuchElementException("Portada no disponible.");
-        return new ArchivoDatos(ruta, ruta.getFileName().toString());
+        try {
+            String rutaPortada = validarRutaRelativa(documento.getRutaPortada());
+            byte[] bytes = storageService.readBytes("biblioteca/" + rutaPortada);
+            if (bytes == null) throw new NoSuchElementException("Portada no disponible.");
+            return new ArchivoDatos(bytes, rutaPortada);
+        } catch (IOException ex) {
+            throw new NoSuchElementException("Portada no disponible.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -356,9 +363,9 @@ public class BibliotecaService {
                         }
                     }
 
-                    Files.createDirectories(directorio);
                     String rutaDest = UUID.randomUUID() + ext;
-                    Files.write(resolver(rutaDest), bytes, StandardOpenOption.CREATE_NEW);
+                    String contentTypeArchivo = ext.equals(".pdf") ? "application/pdf" : "application/octet-stream";
+                    storageService.saveBytes("biblioteca/" + rutaDest, bytes, contentTypeArchivo);
 
                     BibliotecaDocumento doc = new BibliotecaDocumento();
                     doc.setTitulo(tituloFinal);
@@ -377,7 +384,9 @@ public class BibliotecaService {
                         String extImg = detectarExtensionImagen(portadaLeida.bytes(), portadaLeida.nombreArchivo());
                         if (extImg != null) {
                             String rutaPortada = UUID.randomUUID() + "." + extImg;
-                            Files.write(resolver(rutaPortada), portadaLeida.bytes(), StandardOpenOption.CREATE_NEW);
+                            String contentTypeImg = "png".equals(extImg) ? "image/png"
+                                    : "webp".equals(extImg) ? "image/webp" : "image/jpeg";
+                            storageService.saveBytes("biblioteca/" + rutaPortada, portadaLeida.bytes(), contentTypeImg);
                             doc.setRutaPortada(rutaPortada);
                         }
                     }
@@ -510,10 +519,13 @@ public class BibliotecaService {
     }
 
     private ArchivoEntregaLeido leerBytesDesdeUrlOName(String urlElegida, String nombreElegido) {
-        Path local = resolverArchivoEntrega(urlElegida);
-        if (local != null && Files.isRegularFile(local)) {
+        String nombreEnUploads = extraerNombreUploads(urlElegida);
+        if (nombreEnUploads != null) {
             try {
-                return new ArchivoEntregaLeido(nombreElegido, Files.readAllBytes(local));
+                byte[] bytes = storageService.readBytes("uploads/" + nombreEnUploads);
+                if (bytes != null && bytes.length > 0) {
+                    return new ArchivoEntregaLeido(nombreElegido, bytes);
+                }
             } catch (IOException ignored) {}
         }
 
@@ -537,15 +549,17 @@ public class BibliotecaService {
         return null;
     }
 
-    private Path resolverArchivoEntrega(String archivoUrl) {
+    private String extraerNombreUploads(String archivoUrl) {
         String limpio = archivoUrl.trim();
         int idx = limpio.lastIndexOf("/api/uploads/");
+        if (idx < 0 && (limpio.startsWith("http://") || limpio.startsWith("https://"))) {
+            return null;
+        }
         String nombre = idx >= 0 ? limpio.substring(idx + "/api/uploads/".length()) : limpio;
         nombre = nombre.replace("\\", "/");
         if (nombre.contains("/")) nombre = nombre.substring(nombre.lastIndexOf('/') + 1);
         if (nombre.isBlank() || nombre.contains("..")) return null;
-        Path candidato = uploadsRoot.resolve(nombre).normalize();
-        return candidato.startsWith(uploadsRoot) ? candidato : null;
+        return nombre;
     }
 
     private String coincideArea(String valor) {
@@ -582,9 +596,8 @@ public class BibliotecaService {
                     || bytes[3] != 'F' || bytes[4] != '-') throw new IllegalArgumentException("El archivo no es un PDF válido.");
             String texto;
             try (PDDocument pdf = Loader.loadPDF(bytes)) { texto = new PDFTextStripper().getText(pdf); }
-            Files.createDirectories(directorio);
             String ruta = UUID.randomUUID() + ".pdf";
-            Files.write(resolver(ruta), bytes, StandardOpenOption.CREATE_NEW);
+            storageService.saveBytes("biblioteca/" + ruta, bytes, "application/pdf");
             documento.setNombreArchivo(nombre.substring(0, Math.min(nombre.length(), 255)));
             documento.setRutaArchivo(ruta);
             documento.setTextoExtraido(texto.substring(0, Math.min(texto.length(), 100_000)));
@@ -617,9 +630,10 @@ public class BibliotecaService {
             else if (bytes.length >= 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F'
                     && bytes[3] == 'F' && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') extension = "webp";
             else throw new IllegalArgumentException("La portada debe ser una imagen PNG, JPG o WebP válida.");
-            Files.createDirectories(directorio);
             String ruta = UUID.randomUUID() + "." + extension;
-            Files.write(resolver(ruta), bytes, StandardOpenOption.CREATE_NEW);
+            String contentTypeImg = "png".equals(extension) ? "image/png"
+                    : "webp".equals(extension) ? "image/webp" : "image/jpeg";
+            storageService.saveBytes("biblioteca/" + ruta, bytes, contentTypeImg);
             documento.setRutaPortada(ruta);
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -642,16 +656,15 @@ public class BibliotecaService {
         return documentos.findById(id).orElseThrow(() -> new NoSuchElementException("Documento no encontrado."));
     }
 
-    private Path resolver(String ruta) {
-        Path archivo = directorio.resolve(ruta).normalize();
-        if (!archivo.startsWith(directorio) || !archivo.getParent().equals(directorio))
-            throw new IllegalArgumentException("Ruta de PDF inválida.");
-        return archivo;
+    private String validarRutaRelativa(String ruta) {
+        if (ruta == null || ruta.isBlank() || ruta.contains("..") || ruta.contains("/") || ruta.contains("\\"))
+            throw new IllegalArgumentException("Ruta de archivo inválida.");
+        return ruta;
     }
 
     private void borrarSilencioso(String ruta) {
-        if (ruta == null) return;
-        try { Files.deleteIfExists(resolver(ruta)); } catch (IOException ignored) { }
+        if (ruta == null || ruta.isBlank()) return;
+        storageService.delete("biblioteca/" + ruta);
     }
 
     private void despuesDeConfirmar(Runnable accion) {

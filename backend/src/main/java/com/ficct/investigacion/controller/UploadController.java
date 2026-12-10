@@ -1,10 +1,10 @@
 package com.ficct.investigacion.controller;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.ficct.investigacion.service.StorageService;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -14,29 +14,18 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.io.IOException;
+import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
-import java.net.MalformedURLException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.*;
 
 @RestController
 @RequestMapping("/api/uploads")
 public class UploadController {
 
-    private final Path uploadLocation;
+    private final StorageService storageService;
 
-    public UploadController(@Value("${app.upload.dir:uploads}") String uploadDir) {
-        this.uploadLocation = Paths.get(uploadDir).toAbsolutePath().normalize();
-        try {
-            if (!Files.exists(this.uploadLocation)) {
-                Files.createDirectories(this.uploadLocation);
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("No se pudo inicializar la carpeta de subidas de archivos", e);
-        }
+    public UploadController(StorageService storageService) {
+        this.storageService = storageService;
     }
 
     /**
@@ -45,9 +34,7 @@ public class UploadController {
     @PostMapping("/imagen")
     public ResponseEntity<?> subirImagen(@RequestParam("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            Map<String, String> error = new HashMap<>();
-            error.put("error", "Debe proporcionar un archivo de imagen válido.");
-            return ResponseEntity.badRequest().body(error);
+            return ResponseEntity.badRequest().body(Map.of("error", "Debe proporcionar un archivo de imagen válido."));
         }
 
         String originalFilename = StringUtils.cleanPath(Objects.requireNonNullElse(file.getOriginalFilename(), "imagen.jpg"));
@@ -59,45 +46,29 @@ public class UploadController {
 
         List<String> extensionesValidas = Arrays.asList(".jpg", ".jpeg", ".png", ".webp", ".gif");
         if (!extensionesValidas.contains(extension)) {
-            Map<String, String> error = new HashMap<>();
-            error.put("error", "Formato no permitido. Solo se aceptan imágenes JPG, PNG, WEBP o GIF.");
-            return ResponseEntity.badRequest().body(error);
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "Formato no permitido. Solo se aceptan imágenes JPG, PNG, WEBP o GIF."));
         }
 
         try {
-            // Nombre de archivo sanitizado y con identificador único
             String baseName = originalFilename.replaceAll("[^a-zA-Z0-9._-]", "_");
             String uniqueName = UUID.randomUUID().toString().substring(0, 8) + "_" + baseName;
-            Path targetPath = this.uploadLocation.resolve(uniqueName).normalize();
+            String contentType = resolverContentType(uniqueName, file.getContentType());
 
-            // Verificar path traversal
-            if (!targetPath.startsWith(this.uploadLocation)) {
-                Map<String, String> error = new HashMap<>();
-                error.put("error", "Ruta de archivo no válida.");
-                return ResponseEntity.badRequest().body(error);
-            }
+            storageService.saveBytes("uploads/" + uniqueName, file.getBytes(), contentType);
 
-            Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
-
-            String fileDownloadUri = ServletUriComponentsBuilder.fromCurrentContextPath()
-                    .path("/api/uploads/")
-                    .path(uniqueName)
-                    .toUriString();
-            if (fileDownloadUri.startsWith("http://") && !fileDownloadUri.contains("localhost") && !fileDownloadUri.contains("127.0.0.1")) {
-                fileDownloadUri = "https://" + fileDownloadUri.substring("http://".length());
-            }
-
+            String fileDownloadUri = buildPublicUri(uniqueName);
             Map<String, Object> response = new HashMap<>();
             response.put("url", fileDownloadUri);
             response.put("relativePath", "/api/uploads/" + uniqueName);
             response.put("filename", uniqueName);
             response.put("size", file.getSize());
+            response.put("storage", storageService.isS3Configured() ? "S3" : "LOCAL");
 
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (IOException e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("error", "Error al guardar el archivo: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Error al guardar el archivo: " + e.getMessage()));
         }
     }
 
@@ -107,9 +78,7 @@ public class UploadController {
     @PostMapping("/documento")
     public ResponseEntity<?> subirDocumento(@RequestParam("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            Map<String, String> error = new HashMap<>();
-            error.put("error", "Debe proporcionar un archivo válido.");
-            return ResponseEntity.badRequest().body(error);
+            return ResponseEntity.badRequest().body(Map.of("error", "Debe proporcionar un archivo válido."));
         }
 
         String originalFilename = StringUtils.cleanPath(Objects.requireNonNullElse(file.getOriginalFilename(), "entrega_documento.pdf"));
@@ -119,94 +88,101 @@ public class UploadController {
             extension = originalFilename.substring(dotIdx).toLowerCase();
         }
 
-        // Restringir ejecutables o scripts maliciosos por seguridad
         List<String> extensionesPeligrosas = Arrays.asList(
                 ".exe", ".bat", ".cmd", ".sh", ".com", ".msi", ".vbs", ".js", ".jar", ".scr", ".pif"
         );
         if (extensionesPeligrosas.contains(extension)) {
-            Map<String, String> error = new HashMap<>();
-            error.put("error", "Tipo de archivo peligroso no permitido (.exe, .bat, scripts).");
-            return ResponseEntity.badRequest().body(error);
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "Tipo de archivo peligroso no permitido (.exe, .bat, scripts)."));
         }
 
         try {
             String baseName = originalFilename.replaceAll("[^a-zA-Z0-9._-]", "_");
             String uniqueName = UUID.randomUUID().toString().substring(0, 8) + "_" + baseName;
-            Path targetPath = this.uploadLocation.resolve(uniqueName).normalize();
+            String contentType = resolverContentType(uniqueName, file.getContentType());
 
-            // Prevenir path traversal
-            if (!targetPath.startsWith(this.uploadLocation)) {
-                Map<String, String> error = new HashMap<>();
-                error.put("error", "Ruta de archivo no válida.");
-                return ResponseEntity.badRequest().body(error);
-            }
+            storageService.saveBytes("uploads/" + uniqueName, file.getBytes(), contentType);
 
-            Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
-
-            String fileDownloadUri = ServletUriComponentsBuilder.fromCurrentContextPath()
-                    .path("/api/uploads/")
-                    .path(uniqueName)
-                    .toUriString();
-            if (fileDownloadUri.startsWith("http://") && !fileDownloadUri.contains("localhost") && !fileDownloadUri.contains("127.0.0.1")) {
-                fileDownloadUri = "https://" + fileDownloadUri.substring("http://".length());
-            }
-
+            String fileDownloadUri = buildPublicUri(uniqueName);
             Map<String, Object> response = new HashMap<>();
             response.put("url", fileDownloadUri);
             response.put("relativePath", "/api/uploads/" + uniqueName);
             response.put("filename", uniqueName);
             response.put("originalFilename", originalFilename);
             response.put("size", file.getSize());
+            response.put("storage", storageService.isS3Configured() ? "S3" : "LOCAL");
 
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (IOException e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("error", "Error al guardar el archivo: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Error al guardar el archivo: " + e.getMessage()));
         }
     }
 
     /**
-     * Servir la imagen o archivo subido públicamente
+     * Servir la imagen o archivo subido públicamente (desde S3 cuando está habilitado, o disco local)
      */
     @GetMapping("/{filename:.+}")
     public ResponseEntity<Resource> obtenerArchivo(@PathVariable String filename,
-                                                    @RequestParam(defaultValue = "false") boolean download,
-                                                    @RequestParam(required = false) String nombre) {
+                                                   @RequestParam(defaultValue = "false") boolean download,
+                                                   @RequestParam(required = false) String nombre) {
         try {
-            Path filePath = this.uploadLocation.resolve(filename).normalize();
-            if (!filePath.startsWith(this.uploadLocation)) {
+            if (filename == null || filename.contains("..") || filename.contains("/") || filename.contains("\\")) {
                 return ResponseEntity.badRequest().build();
             }
 
-            Resource resource = new UrlResource(filePath.toUri());
-            if (!resource.exists() || !resource.isReadable()) {
+            byte[] bytes = storageService.readBytes("uploads/" + filename);
+            if (bytes == null) {
                 return ResponseEntity.notFound().build();
             }
 
-            String contentType = Files.probeContentType(filePath);
-            if (contentType == null) {
-                contentType = "application/octet-stream";
-            }
-
-            String nombreDescarga = nombre == null || nombre.isBlank() ? resource.getFilename() :
+            String contentType = resolverContentType(filename, null);
+            String nombreDescarga = nombre == null || nombre.isBlank() ? filename :
                     StringUtils.cleanPath(nombre.replace('\\', '/')).replaceAll("^.*[/]", "");
             nombreDescarga = nombreDescarga.replaceAll("[\\r\\n]", "_");
             if (nombreDescarga.length() > 255) nombreDescarga = nombreDescarga.substring(nombreDescarga.length() - 255);
             if (nombreDescarga.isBlank() || nombreDescarga.equals(".") || nombreDescarga.equals("..")) {
-                nombreDescarga = resource.getFilename();
+                nombreDescarga = filename;
             }
             ContentDisposition disposicion = (download ? ContentDisposition.attachment() : ContentDisposition.inline())
-                    .filename(download ? nombreDescarga : resource.getFilename(), StandardCharsets.UTF_8)
+                    .filename(download ? nombreDescarga : filename, StandardCharsets.UTF_8)
                     .build();
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(contentType))
                     .header(HttpHeaders.CONTENT_DISPOSITION, disposicion.toString())
-                    .body(resource);
-        } catch (MalformedURLException e) {
+                    .body(new ByteArrayResource(bytes));
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
         } catch (IOException e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
+    }
+
+    private static String buildPublicUri(String uniqueName) {
+        String uri = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/api/uploads/")
+                .path(uniqueName)
+                .toUriString();
+        if (uri.startsWith("http://") && !uri.contains("localhost") && !uri.contains("127.0.0.1")) {
+            uri = "https://" + uri.substring("http://".length());
+        }
+        return uri;
+    }
+
+    private static String resolverContentType(String filename, String fallback) {
+        String lower = filename.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        if (lower.endsWith(".doc")) return "application/msword";
+        if (lower.endsWith(".csv")) return "text/csv";
+        if (lower.endsWith(".txt")) return "text/plain";
+        String guessed = URLConnection.guessContentTypeFromName(filename);
+        if (guessed != null) return guessed;
+        if (fallback != null && !fallback.isBlank()) return fallback;
+        return "application/octet-stream";
     }
 }

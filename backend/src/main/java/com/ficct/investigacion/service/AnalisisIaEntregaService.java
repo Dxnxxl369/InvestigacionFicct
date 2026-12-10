@@ -49,20 +49,20 @@ public class AnalisisIaEntregaService {
     private final UserRepository userRepository;
     private final TareaService tareaService;
     private final AiTextDetector detector;
-    private final Path uploadRoot;
+    private final StorageService storageService;
 
     public AnalisisIaEntregaService(EntregaTareaRepository entregaRepository,
                                     AnalisisIaEntregaRepository analisisRepository,
                                     UserRepository userRepository,
                                     TareaService tareaService,
                                     AiTextDetector detector,
-                                    @Value("${app.upload.dir:uploads}") String uploadDir) {
+                                    StorageService storageService) {
         this.entregaRepository = entregaRepository;
         this.analisisRepository = analisisRepository;
         this.userRepository = userRepository;
         this.tareaService = tareaService;
         this.detector = detector;
-        this.uploadRoot = Paths.get(uploadDir).toAbsolutePath().normalize();
+        this.storageService = storageService;
     }
 
     @Transactional(readOnly = true)
@@ -80,7 +80,7 @@ public class AnalisisIaEntregaService {
     public AnalisisIaEntregaDTO analizar(Long entregaId, int archivoIndice, String userEmail) {
         EntregaTarea entrega = obtenerEntregaAutorizada(entregaId, userEmail);
         Archivo archivo = obtenerArchivo(entrega, archivoIndice);
-        byte[] bytes = leerArchivo(archivo.ruta());
+        byte[] bytes = leerArchivo(archivo.nombreGuardado());
         String hash = sha256(bytes);
 
         AnalisisIaEntrega guardado = analisisRepository
@@ -90,7 +90,7 @@ public class AnalisisIaEntregaService {
             return AnalisisIaEntregaDTO.from(guardado);
         }
 
-        String texto = extraerTexto(bytes, archivo.ruta().getFileName().toString());
+        String texto = extraerTexto(bytes, archivo.nombreGuardado());
         if (texto.length() < MIN_CARACTERES) {
             throw new IllegalArgumentException("El archivo no contiene suficiente texto para detectar IA. Si es un PDF escaneado, necesita OCR.");
         }
@@ -146,21 +146,19 @@ public class AnalisisIaEntregaService {
         if (!extension.endsWith(".pdf") && !extension.endsWith(".docx")) {
             throw new IllegalArgumentException("La detección de IA solo admite archivos PDF o DOCX.");
         }
-        Path ruta = uploadRoot.resolve(nombreGuardado).normalize();
-        return new Archivo(url, nombre.isBlank() ? nombreGuardado : nombre, ruta);
+        return new Archivo(url, nombre.isBlank() ? nombreGuardado : nombre, nombreGuardado);
     }
 
-    private byte[] leerArchivo(Path ruta) {
+    private byte[] leerArchivo(String nombreGuardado) {
         try {
-            Path rootReal = uploadRoot.toRealPath();
-            Path rutaReal = ruta.toRealPath();
-            if (!rutaReal.startsWith(rootReal) || !Files.isRegularFile(rutaReal)) {
+            byte[] bytes = storageService.readBytes("uploads/" + nombreGuardado);
+            if (bytes == null) {
                 throw new IllegalArgumentException("El archivo entregado no está disponible.");
             }
-            if (Files.size(rutaReal) > MAX_BYTES) {
+            if (bytes.length > MAX_BYTES) {
                 throw new IllegalArgumentException("El archivo supera el límite de 50 MB para detección de IA.");
             }
-            return Files.readAllBytes(rutaReal);
+            return bytes;
         } catch (IOException e) {
             throw new IllegalArgumentException("No se pudo leer el archivo entregado.");
         }
@@ -238,5 +236,5 @@ public class AnalisisIaEntregaService {
                 .map(String::trim).toArray(String[]::new);
     }
 
-    private record Archivo(String url, String nombre, Path ruta) {}
+    private record Archivo(String url, String nombre, String nombreGuardado) {}
 }
