@@ -63,9 +63,27 @@ public class CopilotoService {
             response.setMensaje(reply);
         } catch (HttpStatusCodeException httpEx) {
             log.error("Error HTTP en Copiloto ({}): {}", httpEx.getStatusCode(), httpEx.getResponseBodyAsString());
+            if (request.isTienePortadaAdjunta()
+                    && request.getContextoActivo() != null
+                    && request.getContextoActivo().containsKey("convocatoriaActiva")) {
+                toolExecutor.ejecutar("editar_convocatoria", "{}", user, request.getRutaActual(), response, null, response.getContextoActivo());
+                if (response.getConfirmacionPendiente() != null) {
+                    response.setMensaje("He cargado los datos de la convocatoria para editar.");
+                    return response;
+                }
+            }
             response.setMensaje("Tuve un problema temporal al consultar el motor de IA. Inténtalo nuevamente en unos segundos.");
         } catch (Exception e) {
             log.error("Error en CopilotoService: {}", e.getMessage(), e);
+            if (request.isTienePortadaAdjunta()
+                    && request.getContextoActivo() != null
+                    && request.getContextoActivo().containsKey("convocatoriaActiva")) {
+                toolExecutor.ejecutar("editar_convocatoria", "{}", user, request.getRutaActual(), response, null, response.getContextoActivo());
+                if (response.getConfirmacionPendiente() != null) {
+                    response.setMensaje("He cargado los datos de la convocatoria para editar.");
+                    return response;
+                }
+            }
             response.setMensaje("Ocurrió un inconveniente al procesar tu solicitud. Inténtalo de nuevo.");
         }
 
@@ -119,8 +137,22 @@ public class CopilotoService {
             body.put("temperature", 0.2);
             body.put("max_tokens", 1000);
 
-            JsonNode root = llmGatewayService.chatCompletions(body);
-            JsonNode choiceMsg = root.path("choices").get(0).path("message");
+            JsonNode root;
+            try {
+                root = llmGatewayService.chatCompletions(body);
+            } catch (HttpStatusCodeException httpEx) {
+                if (iter == 0 && forzarTool && !tools.isEmpty()) {
+                    body.put("tool_choice", "auto");
+                    root = llmGatewayService.chatCompletions(body);
+                } else {
+                    throw httpEx;
+                }
+            }
+            JsonNode choicesArr = root.path("choices");
+            if (!choicesArr.isArray() || choicesArr.isEmpty()) {
+                break;
+            }
+            JsonNode choiceMsg = choicesArr.get(0).path("message");
             JsonNode toolCalls = choiceMsg.path("tool_calls");
 
             if (toolCalls.isArray() && !toolCalls.isEmpty()) {
