@@ -76,6 +76,9 @@ public class EntregaTarea {
     @OneToMany(mappedBy = "entrega", cascade = CascadeType.REMOVE)
     private java.util.List<EntregaPuntajeCriterio> puntajesCriterios = new java.util.ArrayList<>();
 
+    @OneToMany(mappedBy = "entrega", cascade = CascadeType.REMOVE)
+    private java.util.List<AnalisisIaEntrega> analisisIa = new java.util.ArrayList<>();
+
     public EntregaTarea() {
     }
 

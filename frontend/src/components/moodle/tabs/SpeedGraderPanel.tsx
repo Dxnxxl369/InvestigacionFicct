@@ -15,6 +15,8 @@ import {
   Check,
   ArrowLeft,
   Eye,
+  Sparkles,
+  Loader2,
 } from "lucide-react";
 import {
   api,
@@ -23,6 +25,7 @@ import {
   ConvocatoriaParticipanteDTO,
   SeguimientoTareaDTO,
   CalificarEntregaRequest,
+  AnalisisIaEntregaDTO,
   getMediaUrl,
 } from "@/lib/api";
 import { renderArchivoIcon, formatMoodleDate } from "../moodleUtils";
@@ -62,6 +65,8 @@ export default function SpeedGraderPanel({
   const [puntajesCriteriosInput, setPuntajesCriteriosInput] = useState<Record<number, number>>({});
   const [guardandoNota, setGuardandoNota] = useState(false);
   const [archivoAVisualizar, setArchivoAVisualizar] = useState<{ url: string; nombre?: string } | null>(null);
+  const [analisisIaPorEntrega, setAnalisisIaPorEntrega] = useState<Record<number, Record<number, AnalisisIaEntregaDTO>>>({});
+  const [analizandoArchivo, setAnalizandoArchivo] = useState<string | null>(null);
   const [integrantesAbierto, setIntegrantesAbierto] = useState(false);
 
   // Cargar entregas y seguimiento
@@ -320,6 +325,40 @@ export default function SpeedGraderPanel({
 
   const selectedEstudianteObj = estudiantesAdmitidos.find((e) => e.usuarioId === selectedEstudianteId) || null;
   const selectedEntregaObj = entregas.find((e) => e.estudianteId === selectedEstudianteId) || null;
+  const selectedEntregaId = selectedEntregaObj?.id;
+  const selectedArchivoUrl = selectedEntregaObj?.archivoUrl;
+
+  useEffect(() => {
+    if (selectedEntregaId == null) return;
+    const entregaId = selectedEntregaId;
+    let vigente = true;
+    setAnalisisIaPorEntrega((prev) => ({ ...prev, [entregaId]: {} }));
+    api.getAnalisisIaEntrega(entregaId)
+      .then((resultados) => {
+        if (!vigente) return;
+        const porArchivo = Object.fromEntries(resultados.map((resultado) => [resultado.archivoIndice, resultado]));
+        setAnalisisIaPorEntrega((prev) => ({ ...prev, [entregaId]: porArchivo }));
+      })
+      .catch(() => {});
+    return () => { vigente = false; };
+  }, [selectedEntregaId, selectedArchivoUrl]);
+
+  const detectarIa = async (entregaId: number, archivoIndice: number) => {
+    const clave = `${entregaId}:${archivoIndice}`;
+    try {
+      setAnalizandoArchivo(clave);
+      const resultado = await api.detectarIaEntrega(entregaId, archivoIndice);
+      setAnalisisIaPorEntrega((prev) => ({
+        ...prev,
+        [entregaId]: { ...prev[entregaId], [archivoIndice]: resultado },
+      }));
+      toast(`Análisis completado: ${resultado.porcentajeIa.toFixed(1)} % del texto señalado como IA.`, "success");
+    } catch (error: any) {
+      toast(error.message || "No se pudo analizar el archivo.", "error");
+    } finally {
+      setAnalizandoArchivo(null);
+    }
+  };
   const selectedEquipoKey = selectedEstudianteObj
     ? (selectedEntregaObj?.grupoNombre || selectedEstudianteObj.nombreEquipo || `IND_${selectedEstudianteObj.usuarioId}`).trim().toUpperCase()
     : "";
@@ -763,7 +802,28 @@ export default function SpeedGraderPanel({
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                                {analisisIaPorEntrega[selectedEntregaObj.id]?.[idx] && (
+                                  <span
+                                    className="px-2 py-1 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20 text-xs font-bold"
+                                    title="Porcentaje del texto que el detector clasificó como IA; es un indicio, no una prueba."
+                                  >
+                                    IA: {analisisIaPorEntrega[selectedEntregaObj.id][idx].porcentajeIa.toFixed(1)} %
+                                  </span>
+                                )}
+                                {url && (/\.(pdf|docx)$/i.test(nombre) || /\.(pdf|docx)(?:\?|$)/i.test(url)) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => detectarIa(selectedEntregaObj.id, idx)}
+                                    disabled={analizandoArchivo === `${selectedEntregaObj.id}:${idx}`}
+                                    className="px-2.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    {analizandoArchivo === `${selectedEntregaObj.id}:${idx}`
+                                      ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      : <Sparkles className="w-3.5 h-3.5" />}
+                                    {analizandoArchivo === `${selectedEntregaObj.id}:${idx}` ? "Analizando..." : "Detectar IA"}
+                                  </button>
+                                )}
                                 {url && (
                                   <button
                                     type="button"
@@ -805,7 +865,30 @@ export default function SpeedGraderPanel({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                            {analisisIaPorEntrega[selectedEntregaObj.id]?.[0] && (
+                              <span
+                                className="px-2 py-1 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20 text-xs font-bold"
+                                title="Porcentaje del texto que el detector clasificó como IA; es un indicio, no una prueba."
+                              >
+                                IA: {analisisIaPorEntrega[selectedEntregaObj.id][0].porcentajeIa.toFixed(1)} %
+                              </span>
+                            )}
+                            {selectedEntregaObj.archivoUrl &&
+                              (/\.(pdf|docx)$/i.test(selectedEntregaObj.nombreArchivo) ||
+                                /\.(pdf|docx)(?:\?|$)/i.test(selectedEntregaObj.archivoUrl)) && (
+                              <button
+                                type="button"
+                                onClick={() => detectarIa(selectedEntregaObj.id, 0)}
+                                disabled={analizandoArchivo === `${selectedEntregaObj.id}:0`}
+                                className="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                {analizandoArchivo === `${selectedEntregaObj.id}:0`
+                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  : <Sparkles className="w-3.5 h-3.5" />}
+                                {analizandoArchivo === `${selectedEntregaObj.id}:0` ? "Analizando..." : "Detectar IA"}
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {
