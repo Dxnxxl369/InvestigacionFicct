@@ -454,22 +454,22 @@ public class EvaluacionJuradoService {
             porProyecto.computeIfAbsent(clave, ignored -> new ArrayList<>()).add(evaluacion);
         }
 
-        record FilaCsv(String materia, String nombreProyecto, String docente, String categoria,
-                       double promedio, int cantidadEvaluaciones) {}
+        record FilaActa(String codigo, String materia, String nombreProyecto, String docente,
+                        String categoria, int cantidadEvaluaciones, Double promedio) {}
 
-        List<FilaCsv> filas = new ArrayList<>();
+        List<FilaActa> filas = new ArrayList<>();
         if (esFeriaGrupal(conv)) {
             for (FeriaPostulacion p : postulaciones.findByConvocatoriaIdOrderByIdAsc(convocatoriaId)) {
                 if (p.getEstadoInscripcion() != EstadoInscripcion.ACEPTADO) continue;
                 List<EvaluacionJurado> evals = porProyecto.getOrDefault("FERIA:" + p.getId(), List.of());
-                if (evals.isEmpty()) continue;
-                double promedio = Math.round(
+                Double promedio = evals.isEmpty() ? null : Math.round(
                         evals.stream().mapToDouble(EvaluacionJurado::getNotaFinal).average().orElse(0) * 100.0) / 100.0;
+                String codigo = textoSeguro(p.getCodigoEquipo(), "#" + p.getId());
                 String materia = textoSeguro(p.getMateria(), "-");
-                String nombreProyecto = textoSeguro(p.getTema(), textoSeguro(p.getCodigoEquipo(), "Proyecto #" + p.getId()));
+                String nombreProyecto = textoSeguro(p.getTema(), codigo);
                 String docente = textoSeguro(p.getDocente(), "-");
                 String categoria = textoSeguro(p.getCategoria(), conv.getTipo().name());
-                filas.add(new FilaCsv(materia, nombreProyecto, docente, categoria, promedio, evals.size()));
+                filas.add(new FilaActa(codigo, materia, nombreProyecto, docente, categoria, evals.size(), promedio));
             }
         } else {
             Map<String, FeriaPostulacion> porCodigo = new HashMap<>();
@@ -480,34 +480,48 @@ public class EvaluacionJuradoService {
             }
             for (Grupo g : grupos.findByConvocatoriaIdOrderByNombreAsc(convocatoriaId)) {
                 List<EvaluacionJurado> evals = porProyecto.getOrDefault("GRUPO:" + g.getId(), List.of());
-                if (evals.isEmpty()) continue;
-                double promedio = Math.round(
+                Double promedio = evals.isEmpty() ? null : Math.round(
                         evals.stream().mapToDouble(EvaluacionJurado::getNotaFinal).average().orElse(0) * 100.0) / 100.0;
                 FeriaPostulacion post = g.getNombre() == null ? null
                         : porCodigo.get(g.getNombre().trim().toUpperCase(Locale.ROOT));
+                String codigo = textoSeguro(g.getNombre(), "#" + g.getId());
                 String materia = post != null ? textoSeguro(post.getMateria(), "-") : "-";
                 String nombreProyecto = textoSeguro(
                         g.getDescripcion() == null || g.getDescripcion().isBlank() ? g.getNombre() : g.getDescripcion(),
-                        "Grupo #" + g.getId());
+                        codigo);
                 String docente = post != null ? textoSeguro(post.getDocente(), "-") : "-";
                 String categoria = post != null ? textoSeguro(post.getCategoria(), conv.getTipo().name()) : conv.getTipo().name();
-                filas.add(new FilaCsv(materia, nombreProyecto, docente, categoria, promedio, evals.size()));
+                filas.add(new FilaActa(codigo, materia, nombreProyecto, docente, categoria, evals.size(), promedio));
             }
         }
 
-        filas.sort(Comparator.comparingDouble(FilaCsv::promedio).reversed()
-                .thenComparing(Comparator.comparingInt(FilaCsv::cantidadEvaluaciones).reversed())
-                .thenComparing(FilaCsv::nombreProyecto, String.CASE_INSENSITIVE_ORDER));
+        filas.sort((a, b) -> {
+            if (a.promedio() == null && b.promedio() == null) return a.codigo().compareToIgnoreCase(b.codigo());
+            if (a.promedio() == null) return 1;
+            if (b.promedio() == null) return -1;
+            int cmp = Double.compare(b.promedio(), a.promedio());
+            if (cmp != 0) return cmp;
+            int cmpEval = Integer.compare(b.cantidadEvaluaciones(), a.cantidadEvaluaciones());
+            if (cmpEval != 0) return cmpEval;
+            return a.codigo().compareToIgnoreCase(b.codigo());
+        });
 
+        String estadoActa = conv.isEvaluacionJuradosCerrada() ? "Acta Cerrada" : "Preliminar";
         StringBuilder sb = new StringBuilder("\uFEFF");
-        sb.append("Materia,Nombre del proyecto,Docente,Categoría,Calificación promedio,Cantidad evaluaciones\r\n");
-        for (FilaCsv f : filas) {
-            sb.append(csvEscape(f.materia())).append(',')
-              .append(csvEscape(f.nombreProyecto())).append(',')
-              .append(csvEscape(f.docente())).append(',')
-              .append(csvEscape(f.categoria())).append(',')
-              .append(String.format(Locale.US, "%.2f", f.promedio())).append(',')
-              .append(f.cantidadEvaluaciones()).append("\r\n");
+        sb.append("Puesto;Codigo;Materia;Proyecto;Docente;Categoria;Evaluaciones;Promedio /100;Estado\r\n");
+        int puestoActual = 1;
+        for (FilaActa f : filas) {
+            String puesto = f.promedio() != null ? "#" + puestoActual++ : "Pendiente";
+            String prom = f.promedio() != null ? String.format(Locale.US, "%.2f", f.promedio()) : "Sin calificar";
+            sb.append(csvEscape(puesto)).append(';')
+              .append(csvEscape(f.codigo())).append(';')
+              .append(csvEscape(f.materia())).append(';')
+              .append(csvEscape(f.nombreProyecto())).append(';')
+              .append(csvEscape(f.docente())).append(';')
+              .append(csvEscape(f.categoria())).append(';')
+              .append(f.cantidadEvaluaciones()).append(';')
+              .append(csvEscape(prom)).append(';')
+              .append(csvEscape(estadoActa)).append("\r\n");
         }
         return sb.toString();
     }
@@ -519,7 +533,7 @@ public class EvaluacionJuradoService {
     private static String csvEscape(String valor) {
         if (valor == null) return "";
         String limpio = valor.replace("\r", " ").replace("\n", " ");
-        if (limpio.contains(",") || limpio.contains("\"") || limpio.contains(";")) {
+        if (limpio.contains(";") || limpio.contains("\"")) {
             return "\"" + limpio.replace("\"", "\"\"") + "\"";
         }
         return limpio;

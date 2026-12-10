@@ -60,36 +60,17 @@ export default function CalificacionesJurados({ convocatoriaId }: { convocatoria
     }
   };
 
-  const exportarActaCSV = () => {
-    if (!resumen) return;
-    const encabezados = ["Puesto", "Codigo", "Proyecto", "Evaluaciones", "Promedio /100", "Estado"].join(";");
-    const filas = resumen.ranking.map((g) => {
-      const puesto = g.puesto > 0 ? `#${g.puesto}` : "Pendiente";
-      const prom = g.promedio === null ? "Sin calificar" : g.promedio.toFixed(2);
-      const estado = resumen.evaluacionCerrada ? "Acta Cerrada" : "Preliminar";
-      return [puesto, g.codigo || `#${g.proyectoId}`, g.nombre.replace(/;/g, ","), g.cantidadEvaluaciones, prom, estado].join(";");
-    });
-    const csv = "\ufeff" + [encabezados, ...filas].join("\r\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `acta_veredicto_convocatoria_${convocatoriaId}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const exportarProyectosEvaluadosCSV = async () => {
+  const exportarActaCSV = async () => {
     try {
       const blob = await juradoAPI.exportarEvaluacionesCsv(convocatoriaId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `evaluaciones_proyectos_${convocatoriaId}.csv`;
+      a.download = `acta_veredicto_convocatoria_${convocatoriaId}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo exportar el CSV de proyectos evaluados.");
+      setError(e instanceof Error ? e.message : "No se pudo exportar el acta en CSV.");
     }
   };
 
@@ -150,22 +131,13 @@ export default function CalificacionesJurados({ convocatoriaId }: { convocatoria
           </button>
 
           {grupos.length > 0 && (
-            <>
-              <button
-                type="button"
-                onClick={exportarActaCSV}
-                className="flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:border-accent"
-              >
-                <Download size={14} /> Exportar Acta (CSV)
-              </button>
-              <button
-                type="button"
-                onClick={() => void exportarProyectosEvaluadosCSV()}
-                className="flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-              >
-                <Download size={14} /> Exportar Evaluados (CSV)
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => void exportarActaCSV()}
+              className="flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:border-accent"
+            >
+              <Download size={14} /> Exportar Acta (CSV)
+            </button>
           )}
 
           {resumen && !cerrada && (

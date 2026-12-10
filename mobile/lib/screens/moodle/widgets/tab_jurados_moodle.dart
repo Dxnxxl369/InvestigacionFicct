@@ -227,7 +227,7 @@ class _TabJuradosMoodleState extends State<TabJuradosMoodle> {
               icon: const Icon(Icons.person_add_alt_1), label: const Text('Crear y añadir jurado')),
           const SizedBox(height: 8),
           OutlinedButton.icon(onPressed: guardando ? null : _exportarEvaluadosCsv,
-              icon: const Icon(Icons.download_rounded), label: const Text('Exportar evaluados (CSV)')),
+              icon: const Icon(Icons.download_rounded), label: const Text('Exportar Acta (CSV)')),
         ],
       ))),
       if (jurados.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(24),

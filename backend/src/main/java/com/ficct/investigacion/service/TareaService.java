@@ -1117,7 +1117,7 @@ public class TareaService {
                 .findByConvocatoriaIdAndRolAndEstadoInscripcion(tarea.getConvocatoria().getId(), Rol.ESTUDIANTE, EstadoInscripcion.ACEPTADO);
 
         StringBuilder sb = new StringBuilder("\uFEFF");
-        sb.append("Estudiante,Email,Grupo,Calificacion,PuntajeMaximo,Estado,ConRetraso,FechaEntrega,Retroalimentacion\n");
+        sb.append("Estudiante;Email;Grupo;Calificacion;PuntajeMaximo;Estado;ConRetraso;FechaEntrega;Retroalimentacion\r\n");
 
         for (ConvocatoriaParticipante part : participantes) {
             User est = part.getUsuario();
@@ -1131,17 +1131,17 @@ public class TareaService {
             String estado = entOpt.map(e -> e.getEstado().name()).orElse("SIN_ENTREGAR");
             String ret = entOpt.map(e -> e.isConRetraso() ? "SI" : "NO").orElse("NO");
             String fecha = entOpt.map(e -> e.getFechaEntrega() != null ? e.getFechaEntrega().toString() : "").orElse("");
-            String retro = entOpt.map(e -> e.getRetroalimentacion() != null ? e.getRetroalimentacion().replace("\"", "\"\"") : "").orElse("");
+            String retro = entOpt.map(e -> e.getRetroalimentacion() != null ? e.getRetroalimentacion() : "").orElse("");
 
-            sb.append(escapeCsv(est.getNombreCompleto())).append(",")
-                    .append(escapeCsv(est.getEmail())).append(",")
-                    .append(escapeCsv(grupo)).append(",")
-                    .append(calif).append(",")
-                    .append(tarea.getPuntajeMaximo()).append(",")
-                    .append(estado).append(",")
-                    .append(ret).append(",")
-                    .append(escapeCsv(fecha)).append(",")
-                    .append("\"").append(retro).append("\"\n");
+            sb.append(escapeCsv(est.getNombreCompleto())).append(";")
+                    .append(escapeCsv(est.getEmail())).append(";")
+                    .append(escapeCsv(grupo)).append(";")
+                    .append(calif).append(";")
+                    .append(tarea.getPuntajeMaximo()).append(";")
+                    .append(estado).append(";")
+                    .append(ret).append(";")
+                    .append(escapeCsv(fecha)).append(";")
+                    .append(escapeCsv(retro)).append("\r\n");
         }
 
         return sb.toString();
@@ -1162,33 +1162,45 @@ public class TareaService {
                 .findByConvocatoriaIdAndRolAndEstadoInscripcion(convocatoriaId, Rol.ESTUDIANTE, EstadoInscripcion.ACEPTADO);
 
         StringBuilder sb = new StringBuilder("\uFEFF");
-        sb.append("Estudiante,Email");
+        sb.append("Estudiante;Email;Equipo");
         for (Tarea t : tareas) {
-            sb.append(",").append(escapeCsv(t.getTitulo() + " (Max " + t.getPuntajeMaximo() + ")"));
+            sb.append(";").append(escapeCsv(t.getTitulo() + " (Max " + t.getPuntajeMaximo() + ")"));
         }
-        sb.append(",PuntajeTotalObtenido,PuntajeTotalPosible\n");
+        sb.append(";PuntajeTotalObtenido;PuntajeTotalPosible;Porcentaje;EntregasRealizadas\r\n");
 
         double totalPosible = tareas.stream().mapToDouble(t -> t.getPuntajeMaximo() != null ? t.getPuntajeMaximo() : 0.0).sum();
 
         for (ConvocatoriaParticipante part : participantes) {
             User est = part.getUsuario();
-            sb.append(escapeCsv(est.getNombreCompleto())).append(",")
-                    .append(escapeCsv(est.getEmail()));
+            String equipo = part.getGrupo() != null ? part.getGrupo().getNombre()
+                    : (part.getGrupos() != null && !part.getGrupos().isEmpty() ? part.getGrupos().get(0).getNombre() : "Sin equipo");
+            sb.append(escapeCsv(est.getNombreCompleto())).append(";")
+                    .append(escapeCsv(est.getEmail())).append(";")
+                    .append(escapeCsv(equipo));
 
             double totalObtenido = 0.0;
+            int entregasRealizadas = 0;
             for (Tarea t : tareas) {
                 Optional<EntregaTarea> entOpt = entregaRepository.findByTareaAndEstudiante(t, est);
-                if (entOpt.isPresent() && entOpt.get().getCalificacion() != null) {
-                    double nota = entOpt.get().getCalificacion();
-                    totalObtenido += nota;
-                    sb.append(",").append(nota);
-                } else if (entOpt.isPresent()) {
-                    sb.append(",").append("Entregado (Sin calificar)");
+                if (entOpt.isPresent()) {
+                    entregasRealizadas++;
+                    if (entOpt.get().getCalificacion() != null) {
+                        double nota = entOpt.get().getCalificacion();
+                        totalObtenido += nota;
+                        sb.append(";").append(nota);
+                    } else {
+                        sb.append(";").append("Pendiente");
+                    }
                 } else {
-                    sb.append(",").append("Sin entrega");
+                    sb.append(";").append("Sin entrega");
                 }
             }
-            sb.append(",").append(totalObtenido).append(",").append(totalPosible).append("\n");
+            long pct = totalPosible > 0 ? Math.round((totalObtenido / totalPosible) * 100.0) : 0;
+            sb.append(";").append(totalObtenido)
+                    .append(";").append(totalPosible)
+                    .append(";").append(pct).append("%")
+                    .append(";").append(entregasRealizadas).append("/").append(tareas.size())
+                    .append("\r\n");
         }
 
         return sb.toString();
@@ -1196,10 +1208,11 @@ public class TareaService {
 
     private String escapeCsv(String str) {
         if (str == null) return "";
-        if (str.contains(",") || str.contains("\"") || str.contains("\n")) {
-            return "\"" + str.replace("\"", "\"\"") + "\"";
+        String clean = str.replace("\r", " ").replace("\n", " ");
+        if (clean.contains(";") || clean.contains("\"")) {
+            return "\"" + clean.replace("\"", "\"\"") + "\"";
         }
-        return str;
+        return clean;
     }
 
     // ==========================================

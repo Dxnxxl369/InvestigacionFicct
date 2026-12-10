@@ -734,9 +734,14 @@ export default function ConvocatoriaDetallePage() {
       return;
     }
 
+    const csvCell = (val: string | number) => {
+      const s = String(val ?? "").replace(/\r?\n/g, " ");
+      return s.includes(";") || s.includes('"') ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+
     const headers = ["Estudiante", "Correo", "Equipo"];
     tareas.forEach((t) => {
-      headers.push(`"${t.titulo.replace(/"/g, '""')} (Max: ${t.puntajeMaximo || 100})"`);
+      headers.push(csvCell(`${t.titulo} (Max: ${t.puntajeMaximo || 100})`));
     });
     headers.push("Total Acumulado", "Puntaje Máximo Posible", "Porcentaje (%)", "Entregas Realizadas");
 
@@ -746,9 +751,9 @@ export default function ConvocatoriaDetallePage() {
       let entregadas = 0;
 
       const row = [
-        `"${`${est.nombre} ${est.apellidos || ""}`.trim().replace(/"/g, '""')}"`,
-        `"${est.email}"`,
-        `"${(est.nombreEquipo || "Sin equipo").replace(/"/g, '""')}"`,
+        csvCell(`${est.nombre} ${est.apellidos || ""}`.trim()),
+        csvCell(est.email),
+        csvCell(est.nombreEquipo || "Sin equipo"),
       ];
 
       tareas.forEach((t) => {
@@ -761,19 +766,19 @@ export default function ConvocatoriaDetallePage() {
             totalNota += ent.calificacion;
             row.push(String(ent.calificacion));
           } else {
-            row.push('"Pendiente"');
+            row.push("Pendiente");
           }
         } else {
-          row.push('"0"');
+          row.push("0");
         }
       });
 
       const pct = totalMax > 0 ? Math.round((totalNota / totalMax) * 100) : 0;
-      row.push(String(totalNota), String(totalMax), `"${pct}%"`, `"${entregadas}/${tareas.length}"`);
-      return row.join(",");
+      row.push(String(totalNota), String(totalMax), `${pct}%`, `${entregadas}/${tareas.length}`);
+      return row.join(";");
     });
 
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+    const csvContent = "\uFEFF" + [headers.join(";"), ...rows].join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
