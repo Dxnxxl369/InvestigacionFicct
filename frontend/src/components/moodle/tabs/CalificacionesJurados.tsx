@@ -79,6 +79,20 @@ export default function CalificacionesJurados({ convocatoriaId }: { convocatoria
     URL.revokeObjectURL(url);
   };
 
+  const exportarProyectosEvaluadosCSV = async () => {
+    try {
+      const blob = await juradoAPI.exportarEvaluacionesCsv(convocatoriaId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `evaluaciones_proyectos_${convocatoriaId}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo exportar el CSV de proyectos evaluados.");
+    }
+  };
+
   const grupos = resumen?.ranking || [];
   const cerrada = Boolean(resumen?.evaluacionCerrada);
 
@@ -136,13 +150,22 @@ export default function CalificacionesJurados({ convocatoriaId }: { convocatoria
           </button>
 
           {grupos.length > 0 && (
-            <button
-              type="button"
-              onClick={exportarActaCSV}
-              className="flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:border-accent"
-            >
-              <Download size={14} /> Exportar Acta (CSV)
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={exportarActaCSV}
+                className="flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:border-accent"
+              >
+                <Download size={14} /> Exportar Acta (CSV)
+              </button>
+              <button
+                type="button"
+                onClick={() => void exportarProyectosEvaluadosCSV()}
+                className="flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+              >
+                <Download size={14} /> Exportar Evaluados (CSV)
+              </button>
+            </>
           )}
 
           {resumen && !cerrada && (

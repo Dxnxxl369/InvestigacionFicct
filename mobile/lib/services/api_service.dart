@@ -1253,6 +1253,24 @@ class ApiService {
     return null;
   }
 
+  // Docente/Admin: Exportar CSV de proyectos evaluados por jurados (promedio)
+  static Future<String?> exportarEvaluacionesJuradosCsv(int convocatoriaId) async {
+    try {
+      final headers = await _headers();
+      final res = await http.get(
+        Uri.parse('$baseUrl/convocatorias/$convocatoriaId/jurados/exportar-csv'),
+        headers: headers,
+      ).timeout(const Duration(seconds: 10));
+
+      if (res.statusCode == 200) {
+        return utf8.decode(res.bodyBytes);
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error al exportar evaluaciones de jurados $convocatoriaId: $e');
+    }
+    return null;
+  }
+
   // ==========================================
   // ACTIVIDADES DE SELECCIÓN DE GRUPO (MOODLE)
   // ==========================================

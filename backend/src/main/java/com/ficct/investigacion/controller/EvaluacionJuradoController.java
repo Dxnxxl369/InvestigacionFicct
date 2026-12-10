@@ -3,13 +3,16 @@ package com.ficct.investigacion.controller;
 import com.ficct.investigacion.service.EvaluacionJuradoService;
 import com.ficct.investigacion.service.EvaluacionJuradoService.Formulario;
 import com.ficct.investigacion.service.EvaluacionJuradoService.Respuestas;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 @RestController
@@ -38,6 +41,17 @@ public class EvaluacionJuradoController {
     @GetMapping("/convocatorias/{convocatoriaId}/jurados/resumen")
     public Object resumen(@PathVariable Long convocatoriaId, @AuthenticationPrincipal UserDetails usuario) {
         return service.resumenEvaluacion(convocatoriaId, usuario.getUsername());
+    }
+
+    @GetMapping("/convocatorias/{convocatoriaId}/jurados/exportar-csv")
+    public ResponseEntity<byte[]> exportarEvaluacionesCsv(@PathVariable Long convocatoriaId,
+                                                          @AuthenticationPrincipal UserDetails usuario) {
+        String csv = service.exportarEvaluacionesCsv(convocatoriaId, usuario.getUsername());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"evaluaciones_proyectos_" + convocatoriaId + ".csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csv.getBytes(StandardCharsets.UTF_8));
     }
 
     @PostMapping("/convocatorias/{convocatoriaId}/jurados/cerrar")

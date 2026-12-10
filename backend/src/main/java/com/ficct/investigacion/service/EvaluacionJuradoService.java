@@ -442,4 +442,86 @@ public class EvaluacionJuradoService {
         convocatorias.save(conv);
         return resumenEvaluacion(convocatoriaId, correo);
     }
+
+    @Transactional(readOnly = true)
+    public String exportarEvaluacionesCsv(Long convocatoriaId, String correo) {
+        Convocatoria conv = convocatoria(convocatoriaId);
+        gestor(conv, usuario(correo));
+
+        Map<String, List<EvaluacionJurado>> porProyecto = new HashMap<>();
+        for (EvaluacionJurado evaluacion : evaluaciones.findByConvocatoriaId(convocatoriaId)) {
+            String clave = evaluacion.getTipoProyecto() + ":" + evaluacion.getProyectoId();
+            porProyecto.computeIfAbsent(clave, ignored -> new ArrayList<>()).add(evaluacion);
+        }
+
+        record FilaCsv(String materia, String nombreProyecto, String docente, String categoria,
+                       double promedio, int cantidadEvaluaciones) {}
+
+        List<FilaCsv> filas = new ArrayList<>();
+        if (esFeriaGrupal(conv)) {
+            for (FeriaPostulacion p : postulaciones.findByConvocatoriaIdOrderByIdAsc(convocatoriaId)) {
+                if (p.getEstadoInscripcion() != EstadoInscripcion.ACEPTADO) continue;
+                List<EvaluacionJurado> evals = porProyecto.getOrDefault("FERIA:" + p.getId(), List.of());
+                if (evals.isEmpty()) continue;
+                double promedio = Math.round(
+                        evals.stream().mapToDouble(EvaluacionJurado::getNotaFinal).average().orElse(0) * 100.0) / 100.0;
+                String materia = textoSeguro(p.getMateria(), "-");
+                String nombreProyecto = textoSeguro(p.getTema(), textoSeguro(p.getCodigoEquipo(), "Proyecto #" + p.getId()));
+                String docente = textoSeguro(p.getDocente(), "-");
+                String categoria = textoSeguro(p.getCategoria(), conv.getTipo().name());
+                filas.add(new FilaCsv(materia, nombreProyecto, docente, categoria, promedio, evals.size()));
+            }
+        } else {
+            Map<String, FeriaPostulacion> porCodigo = new HashMap<>();
+            for (FeriaPostulacion p : postulaciones.findByConvocatoriaIdOrderByIdAsc(convocatoriaId)) {
+                if (p.getCodigoEquipo() != null && !p.getCodigoEquipo().isBlank()) {
+                    porCodigo.putIfAbsent(p.getCodigoEquipo().trim().toUpperCase(Locale.ROOT), p);
+                }
+            }
+            for (Grupo g : grupos.findByConvocatoriaIdOrderByNombreAsc(convocatoriaId)) {
+                List<EvaluacionJurado> evals = porProyecto.getOrDefault("GRUPO:" + g.getId(), List.of());
+                if (evals.isEmpty()) continue;
+                double promedio = Math.round(
+                        evals.stream().mapToDouble(EvaluacionJurado::getNotaFinal).average().orElse(0) * 100.0) / 100.0;
+                FeriaPostulacion post = g.getNombre() == null ? null
+                        : porCodigo.get(g.getNombre().trim().toUpperCase(Locale.ROOT));
+                String materia = post != null ? textoSeguro(post.getMateria(), "-") : "-";
+                String nombreProyecto = textoSeguro(
+                        g.getDescripcion() == null || g.getDescripcion().isBlank() ? g.getNombre() : g.getDescripcion(),
+                        "Grupo #" + g.getId());
+                String docente = post != null ? textoSeguro(post.getDocente(), "-") : "-";
+                String categoria = post != null ? textoSeguro(post.getCategoria(), conv.getTipo().name()) : conv.getTipo().name();
+                filas.add(new FilaCsv(materia, nombreProyecto, docente, categoria, promedio, evals.size()));
+            }
+        }
+
+        filas.sort(Comparator.comparingDouble(FilaCsv::promedio).reversed()
+                .thenComparing(Comparator.comparingInt(FilaCsv::cantidadEvaluaciones).reversed())
+                .thenComparing(FilaCsv::nombreProyecto, String.CASE_INSENSITIVE_ORDER));
+
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append("Materia,Nombre del proyecto,Docente,Categoría,Calificación promedio,Cantidad evaluaciones\r\n");
+        for (FilaCsv f : filas) {
+            sb.append(csvEscape(f.materia())).append(',')
+              .append(csvEscape(f.nombreProyecto())).append(',')
+              .append(csvEscape(f.docente())).append(',')
+              .append(csvEscape(f.categoria())).append(',')
+              .append(String.format(Locale.US, "%.2f", f.promedio())).append(',')
+              .append(f.cantidadEvaluaciones()).append("\r\n");
+        }
+        return sb.toString();
+    }
+
+    private static String textoSeguro(String valor, String respaldo) {
+        return valor == null || valor.isBlank() ? respaldo : valor.trim();
+    }
+
+    private static String csvEscape(String valor) {
+        if (valor == null) return "";
+        String limpio = valor.replace("\r", " ").replace("\n", " ");
+        if (limpio.contains(",") || limpio.contains("\"") || limpio.contains(";")) {
+            return "\"" + limpio.replace("\"", "\"\"") + "\"";
+        }
+        return limpio;
+    }
 }

@@ -1522,6 +1522,15 @@ export const juradoAPI = {
     await fetch(`${API_BASE_URL}/convocatorias/${convocatoriaId}/jurados/cerrar`, { method: "POST", headers: getAuthHeader() })),
   reabrirEvaluacion: async (convocatoriaId: number) => handleResponse<ResumenEvaluacionJurado>(
     await fetch(`${API_BASE_URL}/convocatorias/${convocatoriaId}/jurados/reabrir`, { method: "POST", headers: getAuthHeader() })),
+  exportarEvaluacionesCsv: async (convocatoriaId: number): Promise<Blob> => {
+    const res = await fetch(`${API_BASE_URL}/convocatorias/${convocatoriaId}/jurados/exportar-csv`, {
+      headers: getAuthHeader(),
+    });
+    if (!res.ok) {
+      throw new Error("No se pudo exportar el CSV de proyectos evaluados.");
+    }
+    return res.blob();
+  },
 };
 
 export const uploadsAPI = {

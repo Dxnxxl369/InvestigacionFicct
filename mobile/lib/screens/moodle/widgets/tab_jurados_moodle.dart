@@ -1,4 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../../services/api_service.dart';
 
 class TabJuradosMoodle extends StatefulWidget {
@@ -173,6 +176,30 @@ class _TabJuradosMoodleState extends State<TabJuradosMoodle> {
     if (mounted) setState(() => guardando = false);
   }
 
+  Future<void> _exportarEvaluadosCsv() async {
+    setState(() => guardando = true);
+    try {
+      final csv = await ApiService.exportarEvaluacionesJuradosCsv(widget.convocatoriaId);
+      if (csv != null && csv.isNotEmpty) {
+        final bytes = Uint8List.fromList(utf8.encode(csv));
+        final xFile = XFile.fromData(
+          bytes,
+          name: 'evaluaciones_proyectos_${widget.convocatoriaId}.csv',
+          mimeType: 'text/csv',
+        );
+        await SharePlus.instance.share(
+          ShareParams(files: [xFile], text: 'Proyectos evaluados por jurados'),
+        );
+      } else {
+        _mensaje('No se pudo exportar el CSV de proyectos evaluados');
+      }
+    } catch (_) {
+      _mensaje('Error al generar el archivo CSV');
+    } finally {
+      if (mounted) setState(() => guardando = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (cargando) return const Center(child: CircularProgressIndicator());
@@ -198,6 +225,9 @@ class _TabJuradosMoodleState extends State<TabJuradosMoodle> {
           const SizedBox(height: 8),
           OutlinedButton.icon(onPressed: guardando ? null : _crearYAnadir,
               icon: const Icon(Icons.person_add_alt_1), label: const Text('Crear y añadir jurado')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: guardando ? null : _exportarEvaluadosCsv,
+              icon: const Icon(Icons.download_rounded), label: const Text('Exportar evaluados (CSV)')),
         ],
       ))),
       if (jurados.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(24),
