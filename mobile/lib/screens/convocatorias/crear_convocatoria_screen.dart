@@ -45,6 +45,7 @@ class _CrearConvocatoriaScreenState extends State<CrearConvocatoriaScreen> {
   String _modalidadInscripcion = 'GRUPAL';
   DateTime _fechaCierre = DateTime.now().add(const Duration(days: 30));
   bool _publicarInmediatamente = true;
+  String _estadoEdicion = 'BORRADOR';
   bool _isSubmitting = false;
   bool _isUploadingImage = false;
   String? _imagenSeleccionada;
@@ -91,6 +92,7 @@ class _CrearConvocatoriaScreenState extends State<CrearConvocatoriaScreen> {
       _tipo = c.tipo;
       _modalidadInscripcion = c.modalidadInscripcion;
       _publicarInmediatamente = c.estado == 'PUBLICADA';
+      _estadoEdicion = c.estado;
       _imagenSeleccionada = c.imagenPortada ?? _imagenesPredeterminadas[0]['url'];
       _archivoInformacionUrl = c.archivoInformacionUrl;
       _archivoInformacionNombre = c.archivoInformacionNombre;
@@ -511,8 +513,8 @@ class _CrearConvocatoriaScreenState extends State<CrearConvocatoriaScreen> {
         setState(() => _isSubmitting = false);
 
         if (ok) {
-          if (_publicarInmediatamente && widget.convocatoriaParaEditar!.estado != 'PUBLICADA') {
-            await ApiService.publicarConvocatoria(id);
+          if (_estadoEdicion != widget.convocatoriaParaEditar!.estado) {
+            await ApiService.cambiarEstadoConvocatoria(id, _estadoEdicion);
           }
 
           if (!mounted) return;
@@ -1319,38 +1321,81 @@ class _CrearConvocatoriaScreenState extends State<CrearConvocatoriaScreen> {
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(color: borderColor),
                             ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  _publicarInmediatamente ? Icons.public_rounded : Icons.edit_note_rounded,
-                                  color: _publicarInmediatamente ? AppTheme.accent : AppTheme.gold,
-                                  size: 22,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
+                            child: isEditing
+                                ? Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        _publicarInmediatamente ? 'Estado: Publicada' : 'Estado: Borrador',
+                                        'Estado de la convocatoria',
                                         style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textColor),
                                       ),
-                                      Text(
-                                        _publicarInmediatamente
-                                            ? 'Visible para todos los estudiantes en el portal'
-                                            : 'Solo visible en el panel hasta su publicación',
-                                        style: TextStyle(fontSize: 10.5, color: softColor),
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: [
+                                          for (final est in const ['BORRADOR', 'PUBLICADA', 'FINALIZADA'])
+                                            ChoiceChip(
+                                              label: Text(
+                                                est == 'BORRADOR'
+                                                    ? 'Borrador'
+                                                    : est == 'PUBLICADA'
+                                                        ? 'Publicada'
+                                                        : 'Finalizada',
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  color: _estadoEdicion == est ? Colors.white : textColor,
+                                                ),
+                                              ),
+                                              selected: _estadoEdicion == est,
+                                              selectedColor: est == 'PUBLICADA'
+                                                  ? AppTheme.accent
+                                                  : est == 'FINALIZADA'
+                                                      ? Colors.blueGrey
+                                                      : AppTheme.gold,
+                                              backgroundColor: surfaceColor,
+                                              checkmarkColor: Colors.white,
+                                              onSelected: (_) => setState(() {
+                                                _estadoEdicion = est;
+                                                _publicarInmediatamente = est == 'PUBLICADA';
+                                              }),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      Icon(
+                                        _publicarInmediatamente ? Icons.public_rounded : Icons.edit_note_rounded,
+                                        color: _publicarInmediatamente ? AppTheme.accent : AppTheme.gold,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              _publicarInmediatamente ? 'Estado: Publicada' : 'Estado: Borrador',
+                                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textColor),
+                                            ),
+                                            Text(
+                                              _publicarInmediatamente
+                                                  ? 'Visible para todos los estudiantes en el portal'
+                                                  : 'Solo visible en el panel hasta su publicación',
+                                              style: TextStyle(fontSize: 10.5, color: softColor),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Switch(
+                                        value: _publicarInmediatamente,
+                                        activeColor: AppTheme.accent,
+                                        onChanged: (val) => setState(() => _publicarInmediatamente = val),
                                       ),
                                     ],
                                   ),
-                                ),
-                                Switch(
-                                  value: _publicarInmediatamente,
-                                  activeColor: AppTheme.accent,
-                                  onChanged: (val) => setState(() => _publicarInmediatamente = val),
-                                ),
-                              ],
-                            ),
                           ),
                         ],
                       ),

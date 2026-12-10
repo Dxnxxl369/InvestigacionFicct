@@ -365,6 +365,16 @@ export const convocatoriasAPI = {
     return handleResponse<Convocatoria>(res);
   },
 
+  async cambiarEstado(id: number, nuevoEstado: "BORRADOR" | "PUBLICADA" | "FINALIZADA"): Promise<Convocatoria> {
+    const res = await fetch(`${API_BASE_URL}/convocatorias/${id}/estado?nuevoEstado=${encodeURIComponent(nuevoEstado)}`, {
+      method: "PUT",
+      headers: {
+        ...getAuthHeader(),
+      },
+    });
+    return handleResponse<Convocatoria>(res);
+  },
+
   async archivar(id: number): Promise<Convocatoria> {
     const res = await fetch(`${API_BASE_URL}/convocatorias/${id}/archivar`, {
       method: "PUT",
@@ -1794,6 +1804,7 @@ export const api = {
   createConvocatoria: convocatoriasAPI.create,
   updateConvocatoria: convocatoriasAPI.update,
   publicarConvocatoria: convocatoriasAPI.publish,
+  cambiarEstadoConvocatoria: convocatoriasAPI.cambiarEstado,
   archivarConvocatoria: convocatoriasAPI.archivar,
   deleteConvocatoria: convocatoriasAPI.delete,
   getEncargadosDisponibles: convocatoriasAPI.getEncargadosDisponibles,

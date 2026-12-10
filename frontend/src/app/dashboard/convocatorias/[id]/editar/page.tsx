@@ -95,6 +95,7 @@ export default function EditarConvocatoriaPage() {
   const [requisitos, setRequisitos] = useState<string[]>([]);
   const [newReq, setNewReq] = useState("");
   const [estadoActual, setEstadoActual] = useState<string>("BORRADOR");
+  const [estadoOriginal, setEstadoOriginal] = useState<string>("BORRADOR");
 
   // Asignación de docentes encargados
   const [availableDocentes, setAvailableDocentes] = useState<UserDTO[]>([]);
@@ -138,6 +139,7 @@ export default function EditarConvocatoriaPage() {
         }
         setFechaCierre(data.fechaCierre || "");
         setEstadoActual(data.estado);
+        setEstadoOriginal(data.estado);
 
         // Extraer docentes existentes de ambas fuentes
         const existingDocs = data.docenteIds && data.docenteIds.length > 0
@@ -350,8 +352,9 @@ export default function EditarConvocatoriaPage() {
       ];
       await Promise.all(assignPromises);
 
-      if (publishAfter && estadoActual === "BORRADOR") {
-        await api.publicarConvocatoria(convId);
+      const targetEstado = publishAfter ? "PUBLICADA" : estadoActual;
+      if (targetEstado !== estadoOriginal && (targetEstado === "BORRADOR" || targetEstado === "PUBLICADA" || targetEstado === "FINALIZADA")) {
+        await api.cambiarEstadoConvocatoria(convId, targetEstado);
       }
 
       // Limpiar borrador local tras éxito en base de datos
@@ -1199,6 +1202,42 @@ export default function EditarConvocatoriaPage() {
                         );
                       })
                     )}
+                  </div>
+                </div>
+
+                {/* Estado de la convocatoria */}
+                <div className="p-4 rounded-xl border border-line bg-paper-sunken/40 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-ink">Estado de la convocatoria</p>
+                      <p className="text-[11px] text-ink-soft">
+                        Cambia manualmente entre Borrador, Publicada o Finalizada antes de guardar.
+                      </p>
+                    </div>
+                    <div className="inline-flex rounded-xl border border-line bg-paper p-1 gap-1">
+                      {(["BORRADOR", "PUBLICADA", "FINALIZADA"] as const).map((est) => {
+                        const active = estadoActual === est;
+                        const label = est === "BORRADOR" ? "Borrador" : est === "PUBLICADA" ? "Publicada" : "Finalizada";
+                        return (
+                          <button
+                            key={est}
+                            type="button"
+                            onClick={() => setEstadoActual(est)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                              active
+                                ? est === "PUBLICADA"
+                                  ? "bg-emerald-600 text-white shadow-sm"
+                                  : est === "FINALIZADA"
+                                  ? "bg-slate-700 text-white shadow-sm"
+                                  : "bg-amber-500 text-white shadow-sm"
+                                : "text-ink-soft hover:text-ink hover:bg-paper-sunken"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 

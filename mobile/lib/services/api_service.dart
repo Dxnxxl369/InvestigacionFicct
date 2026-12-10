@@ -1487,6 +1487,22 @@ class ApiService {
     }
   }
 
+  // Admin: Cambiar estado de convocatoria (BORRADOR, PUBLICADA, FINALIZADA)
+  static Future<bool> cambiarEstadoConvocatoria(int convocatoriaId, String nuevoEstado) async {
+    try {
+      final headers = await _headers();
+      final res = await http.put(
+        Uri.parse('$baseUrl/convocatorias/$convocatoriaId/estado?nuevoEstado=${Uri.encodeQueryComponent(nuevoEstado)}'),
+        headers: headers,
+      ).timeout(const Duration(seconds: 8));
+
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('[ApiService] Error al cambiar estado convocatoria $convocatoriaId: $e');
+      return false;
+    }
+  }
+
   // Admin: Crear nueva convocatoria
   static Future<Map<String, dynamic>?> crearConvocatoria(Map<String, dynamic> data) async {
     try {
