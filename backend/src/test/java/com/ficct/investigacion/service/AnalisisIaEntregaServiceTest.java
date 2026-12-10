@@ -38,7 +38,8 @@ class AnalisisIaEntregaServiceTest {
 
     @BeforeEach
     void preparar() {
-        service = new AnalisisIaEntregaService(entregas, analisis, usuarios, tareas, detector, uploads.toString());
+        service = new AnalisisIaEntregaService(entregas, analisis, usuarios, tareas, detector,
+                new StorageService(uploads.toString()));
         User docente = new User();
         docente.setId(2L);
         docente.setRol(Rol.DOCENTE);

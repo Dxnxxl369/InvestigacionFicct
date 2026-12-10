@@ -33,7 +33,7 @@ class BibliotecaServiceTest {
 
     private BibliotecaService service() {
         return new BibliotecaService(categorias, documentos, lecturas, participantes, postulaciones, usuarios,
-                new RecomendadorBibliotecaService(), temp.toString());
+                new RecomendadorBibliotecaService(), new StorageService(temp.toString()));
     }
 
     @Test

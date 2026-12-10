@@ -50,6 +50,14 @@ public class StorageService {
 
     private volatile S3Client s3Client;
 
+    public StorageService() {
+    }
+
+    public StorageService(String uploadDir) {
+        this.uploadDir = uploadDir;
+        this.s3Enabled = false;
+    }
+
     public boolean isS3Configured() {
         return s3Enabled
                 && s3Bucket != null && !s3Bucket.isBlank()
