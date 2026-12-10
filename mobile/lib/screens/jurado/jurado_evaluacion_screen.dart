@@ -742,69 +742,123 @@ class _JuradoEvaluacionScreenState extends State<JuradoEvaluacionScreen> {
                 if (tareas.isEmpty)
                   Text('No hay tareas marcadas para jurados.', style: TextStyle(fontSize: 12.5, color: softColor))
                 else
-                  ...tareas.map((t) {
-                    final entregas = (t['entregas'] as List<dynamic>? ?? [])
-                        .map((e) => Map<String, dynamic>.from(e as Map))
-                        .toList();
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: sunkenColor,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text((t['titulo'] ?? '').toString(), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textColor)),
-                          if ((t['descripcion'] ?? '').toString().isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(t['descripcion'].toString(), style: TextStyle(fontSize: 11.5, color: softColor)),
-                          ],
-                          const SizedBox(height: 8),
-                          if (entregas.isEmpty)
-                            Text('Sin archivos entregados por este equipo.', style: TextStyle(fontSize: 11.5, color: softColor))
-                          else
-                            ...entregas.map((e) {
-                              final rawUrls = (e['archivoUrl'] ?? '').toString();
-                              final rawNames = (e['nombreArchivo'] ?? '').toString();
-                              final urls = rawUrls.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-                              final names = rawNames.split(',').map((s) => s.trim()).toList();
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text((e['estudiante'] ?? 'Equipo').toString(), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
-                                  if ((e['comentario'] ?? '').toString().isNotEmpty)
-                                    Text(e['comentario'].toString(), style: TextStyle(fontSize: 11, color: softColor)),
-                                  if (urls.isEmpty)
-                                    Text('Entrega sin archivo adjunto.', style: TextStyle(fontSize: 11, color: softColor))
-                                  else
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 6,
-                                      children: urls.asMap().entries.map((entry) {
-                                        final i = entry.key;
-                                        final url = entry.value;
-                                        final nombre = (i < names.length && names[i].isNotEmpty)
-                                            ? names[i]
-                                            : 'Archivo ${i + 1}';
-                                        return ActionChip(
-                                          avatar: const Icon(Icons.picture_as_pdf_rounded, size: 16, color: AppTheme.accent),
-                                          label: Text(nombre, style: const TextStyle(fontSize: 11.5)),
-                                          onPressed: () => VisorDocumentoScreen.abrir(
-                                            context,
-                                            titulo: nombre,
-                                            url: url,
-                                          ),
-                                        );
-                                      }).toList(),
+                  Builder(builder: (_) {
+                    final bibTareas = tareas.where((t) => t['publicarEnBiblioteca'] == true).toList();
+                    final otrasTareas = tareas.where((t) => t['publicarEnBiblioteca'] != true).toList();
+                    final principales = bibTareas.isNotEmpty ? bibTareas : tareas;
+                    final secundarias = bibTareas.isNotEmpty ? otrasTareas : <Map<String, dynamic>>[];
+
+                    Widget buildTareaCard(Map<String, dynamic> t, {bool destacada = false}) {
+                      final entregas = (t['entregas'] as List<dynamic>? ?? [])
+                          .map((e) => Map<String, dynamic>.from(e as Map))
+                          .toList();
+                      final modNom = (t['moduloTitulo'] ?? '').toString().trim();
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: destacada ? AppTheme.accent.withValues(alpha: 0.08) : sunkenColor,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: destacada ? AppTheme.accent.withValues(alpha: 0.45) : borderColor,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    (t['titulo'] ?? '').toString(),
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textColor),
+                                  ),
+                                ),
+                                if (destacada)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.accent.withValues(alpha: 0.16),
+                                      borderRadius: BorderRadius.circular(6),
                                     ),
-                                ],
-                              );
-                            }),
-                        ],
-                      ),
+                                    child: const Text(
+                                      'Biblioteca',
+                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.accent),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (modNom.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text('Plantilla: $modNom', style: TextStyle(fontSize: 10.5, color: softColor)),
+                            ],
+                            if ((t['descripcion'] ?? '').toString().isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(t['descripcion'].toString(), style: TextStyle(fontSize: 11.5, color: softColor)),
+                            ],
+                            const SizedBox(height: 8),
+                            if (entregas.isEmpty)
+                              Text('Sin archivos entregados por este equipo.', style: TextStyle(fontSize: 11.5, color: softColor))
+                            else
+                              ...entregas.map((e) {
+                                final rawUrls = (e['archivoUrl'] ?? '').toString();
+                                final rawNames = (e['nombreArchivo'] ?? '').toString();
+                                final urls = rawUrls.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+                                final names = rawNames.split(',').map((s) => s.trim()).toList();
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text((e['estudiante'] ?? 'Equipo').toString(), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
+                                    if ((e['comentario'] ?? '').toString().isNotEmpty)
+                                      Text(e['comentario'].toString(), style: TextStyle(fontSize: 11, color: softColor)),
+                                    if (urls.isEmpty)
+                                      Text('Entrega sin archivo adjunto.', style: TextStyle(fontSize: 11, color: softColor))
+                                    else
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        children: urls.asMap().entries.map((entry) {
+                                          final i = entry.key;
+                                          final url = entry.value;
+                                          final nombre = (i < names.length && names[i].isNotEmpty)
+                                              ? names[i]
+                                              : 'Archivo ${i + 1}';
+                                          return ActionChip(
+                                            avatar: const Icon(Icons.picture_as_pdf_rounded, size: 16, color: AppTheme.accent),
+                                            label: Text(nombre, style: const TextStyle(fontSize: 11.5)),
+                                            onPressed: () => VisorDocumentoScreen.abrir(
+                                              context,
+                                              titulo: nombre,
+                                              url: url,
+                                            ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                  ],
+                                );
+                              }),
+                          ],
+                        ),
+                      );
+                    }
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ...principales.map((t) => buildTareaCard(t, destacada: bibTareas.isNotEmpty)),
+                        if (secundarias.isNotEmpty)
+                          Theme(
+                            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                            child: ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: Text(
+                                'Ver otras tareas y plantilla del grupo (${secundarias.length})',
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: softColor),
+                              ),
+                              children: secundarias.map((t) => buildTareaCard(t)).toList(),
+                            ),
+                          ),
+                      ],
                     );
                   }),
               ],

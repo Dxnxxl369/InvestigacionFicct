@@ -1468,7 +1468,7 @@ export interface EvaluacionJuradoDTO {
 }
 export interface DetalleGrupoJurado {
   grupo: GrupoAsignadoJurado; materia: string; docente: string;
-  tareas: { id: number; titulo: string; descripcion: string; entregas: {
+  tareas: { id: number; titulo: string; descripcion: string; publicarEnBiblioteca?: boolean; moduloTitulo?: string; entregas: {
     id: number; estudiante: string; nombreArchivo: string; archivoUrl: string;
     comentario: string; fechaEntrega: string;
   }[] }[];

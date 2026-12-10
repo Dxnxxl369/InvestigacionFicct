@@ -104,14 +104,39 @@ export default function JuradoPage() {
             <h3 className="flex items-center gap-2 text-lg font-bold"><FileText size={19} className="text-accent" /> Documentación para el jurado</h3>
             <p className="mt-1 text-xs text-ink-soft">Se muestran únicamente las tareas habilitadas para vista de jurados y los archivos enviados por este grupo.</p>
             {detalle.tareas.length === 0 && <p className="mt-4 text-sm text-ink-soft">No hay tareas marcadas para jurados.</p>}
-            <div className="mt-4 space-y-3">{detalle.tareas.map(t => <div key={t.id} className="rounded-xl border border-line p-4">
-              <h4 className="font-semibold">{t.titulo}</h4>{t.descripcion && <p className="mt-1 whitespace-pre-line text-xs text-ink-soft">{t.descripcion}</p>}
-              {t.entregas.length === 0 ? <p className="mt-3 text-sm text-ink-soft">Sin archivos entregados por este grupo.</p> : <div className="mt-3 space-y-2">{t.entregas.map(e => <div key={e.id} className="rounded-lg bg-paper-sunken p-3 text-sm">
-                <div className="font-medium">{e.estudiante}</div>
-                {e.comentario && <p className="mt-1 text-xs text-ink-soft">{e.comentario}</p>}
-                {e.archivoUrl ? e.archivoUrl.split(",").map((url, i) => <a key={`${e.id}-${i}`} href={getMediaUrl(url.trim())} target="_blank" rel="noopener noreferrer" className="mt-2 mr-3 inline-flex items-center gap-1 text-accent hover:underline"><Eye size={15} /> {e.nombreArchivo?.split(",")[i]?.trim() || `Archivo ${i + 1}`}</a>) : <span className="mt-2 block text-xs text-ink-soft">Entrega sin archivo adjunto.</span>}
-              </div>)}</div>}
-            </div>)}</div>
+            {(() => {
+              const bibTareas = detalle.tareas.filter(t => t.publicarEnBiblioteca);
+              const principales = bibTareas.length > 0 ? bibTareas : detalle.tareas;
+              const secundarias = bibTareas.length > 0 ? detalle.tareas.filter(t => !t.publicarEnBiblioteca) : [];
+              const renderTarea = (t: DetalleGrupoJurado["tareas"][number], destacada = false) => (
+                <div key={t.id} className={`rounded-xl border p-4 ${destacada ? "border-accent/50 bg-accent/5" : "border-line"}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-semibold">{t.titulo}</h4>
+                    {destacada && <span className="rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-bold text-accent">Biblioteca</span>}
+                  </div>
+                  {t.moduloTitulo && <p className="mt-0.5 text-[11px] text-ink-faint">Plantilla: {t.moduloTitulo}</p>}
+                  {t.descripcion && <p className="mt-1 whitespace-pre-line text-xs text-ink-soft">{t.descripcion}</p>}
+                  {t.entregas.length === 0 ? <p className="mt-3 text-sm text-ink-soft">Sin archivos entregados por este grupo.</p> : <div className="mt-3 space-y-2">{t.entregas.map(e => <div key={e.id} className="rounded-lg bg-paper-sunken p-3 text-sm">
+                    <div className="font-medium">{e.estudiante}</div>
+                    {e.comentario && <p className="mt-1 text-xs text-ink-soft">{e.comentario}</p>}
+                    {e.archivoUrl ? e.archivoUrl.split(",").map((url, i) => <a key={`${e.id}-${i}`} href={getMediaUrl(url.trim())} target="_blank" rel="noopener noreferrer" className="mt-2 mr-3 inline-flex items-center gap-1 text-accent hover:underline"><Eye size={15} /> {e.nombreArchivo?.split(",")[i]?.trim() || `Archivo ${i + 1}`}</a>) : <span className="mt-2 block text-xs text-ink-soft">Entrega sin archivo adjunto.</span>}
+                  </div>)}</div>}
+                </div>
+              );
+              return (
+                <div className="mt-4 space-y-3">
+                  {principales.map(t => renderTarea(t, bibTareas.length > 0))}
+                  {secundarias.length > 0 && (
+                    <details className="rounded-xl border border-line bg-paper-sunken/40 p-3">
+                      <summary className="cursor-pointer text-xs font-bold text-ink-soft">
+                        Ver otras tareas y plantilla del grupo ({secundarias.length})
+                      </summary>
+                      <div className="mt-3 space-y-3">{secundarias.map(t => renderTarea(t))}</div>
+                    </details>
+                  )}
+                </div>
+              );
+            })()}
           </section>
           <div className="flex items-center justify-between rounded-2xl border border-line bg-paper p-5">
             <div><h3 className="font-bold">Evaluación del grupo</h3><p className="text-xs text-ink-soft">{detalle.evaluacion ? `Evaluado · Nota final: ${detalle.evaluacion.notaFinal}/100` : "Pendiente de evaluación"}</p></div>

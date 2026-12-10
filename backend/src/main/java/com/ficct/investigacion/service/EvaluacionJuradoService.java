@@ -24,7 +24,8 @@ public class EvaluacionJuradoService {
                                  Long proyectoId, String codigo, String nombre, boolean evaluado) {}
     public record EntregaVisible(Long id, String estudiante, String nombreArchivo, String archivoUrl,
                                   String comentario, LocalDateTime fechaEntrega) {}
-    public record TareaVisible(Long id, String titulo, String descripcion, List<EntregaVisible> entregas) {}
+    public record TareaVisible(Long id, String titulo, String descripcion, boolean publicarEnBiblioteca,
+                               String moduloTitulo, List<EntregaVisible> entregas) {}
     public record DetalleGrupo(GrupoAsignado grupo, String materia, String docente,
                                List<TareaVisible> tareas, Formulario formulario, int formularioRevision,
                                EvaluacionDatos evaluacion) {}
@@ -323,8 +324,16 @@ public class EvaluacionJuradoService {
                     .map(e -> new EntregaVisible(e.getId(), e.getEstudiante().getNombreCompleto(),
                             e.getNombreArchivo(), e.getArchivoUrl(), e.getComentarioEstudiante(), e.getFechaEntrega()))
                     .toList();
-            visibles.add(new TareaVisible(t.getId(), t.getTitulo(), t.getDescripcion(), entregas));
+            visibles.add(new TareaVisible(
+                    t.getId(),
+                    t.getTitulo(),
+                    t.getDescripcion(),
+                    t.isPublicarEnBiblioteca(),
+                    t.getModulo() != null ? t.getModulo().getTitulo() : "",
+                    entregas
+            ));
         }
+        visibles.sort((a, b) -> Boolean.compare(b.publicarEnBiblioteca(), a.publicarEnBiblioteca()));
         EvaluacionDatos evaluacion = evaluaciones.findByConvocatoriaIdAndJuradoUsuarioIdAndTipoProyectoAndProyectoId(
                 convocatoriaId, user.getId(), tipo, proyectoId).map(this::datosEvaluacion).orElse(null);
         return new DetalleGrupo(grupo, materia, docente, visibles, formulario(convocatoriaId),

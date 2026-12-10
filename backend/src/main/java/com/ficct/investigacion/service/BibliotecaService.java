@@ -317,16 +317,16 @@ public class BibliotecaService {
 
                 if (!proyectosProcesados.add(tareaFinal.getId() + ":" + claveProyecto)) continue;
 
-                Path origen = resolverArchivoEntrega(entrega.getArchivoUrl());
-                if (origen == null || !Files.isRegularFile(origen)) continue;
+                ArchivoEntregaLeido leido = leerBytesEntrega(entrega.getArchivoUrl(), entrega.getNombreArchivo());
+                if (leido == null || leido.bytes().length == 0) continue;
 
                 try {
-                    byte[] bytes = Files.readAllBytes(origen);
+                    byte[] bytes = leido.bytes();
                     boolean pdfValido = bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D'
                             && bytes[3] == 'F' && bytes[4] == '-';
 
                     String tituloFinal = tituloBase.substring(0, Math.min(tituloBase.length(), 200));
-                    String nombreArch = Objects.toString(entrega.getNombreArchivo(), origen.getFileName().toString());
+                    String nombreArch = leido.nombreArchivo();
                     if (nombreArch.length() > 255) nombreArch = nombreArch.substring(0, 255);
 
                     if (documentos.existsByTituloIgnoreCaseAndNombreArchivoIgnoreCase(tituloFinal, nombreArch)) {
@@ -413,6 +413,59 @@ public class BibliotecaService {
         }
         List<Tarea> sueltas = tareas.findByConvocatoriaOrderByCreatedAtDesc(convocatoria);
         return sueltas.isEmpty() ? null : sueltas.get(0);
+    }
+
+    private record ArchivoEntregaLeido(String nombreArchivo, byte[] bytes) {}
+
+    private ArchivoEntregaLeido leerBytesEntrega(String rawUrls, String rawNombres) {
+        if (rawUrls == null || rawUrls.isBlank()) return null;
+        String[] urls = rawUrls.split(",");
+        String[] nombres = rawNombres != null ? rawNombres.split(",") : new String[0];
+
+        // Priorizar el primer archivo PDF si la entrega tiene varios adjuntos
+        int chosenIdx = -1;
+        for (int i = 0; i < urls.length; i++) {
+            String u = urls[i].trim();
+            if (u.isEmpty()) continue;
+            String n = i < nombres.length ? nombres[i].trim() : "";
+            if (u.toLowerCase(Locale.ROOT).contains(".pdf") || n.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+                chosenIdx = i;
+                break;
+            }
+            if (chosenIdx < 0) chosenIdx = i;
+        }
+        if (chosenIdx < 0) return null;
+
+        String urlElegida = urls[chosenIdx].trim();
+        String nombreElegido = chosenIdx < nombres.length && !nombres[chosenIdx].trim().isEmpty()
+                ? nombres[chosenIdx].trim()
+                : "documento.pdf";
+
+        Path local = resolverArchivoEntrega(urlElegida);
+        if (local != null && Files.isRegularFile(local)) {
+            try {
+                return new ArchivoEntregaLeido(nombreElegido, Files.readAllBytes(local));
+            } catch (IOException ignored) {}
+        }
+
+        if (urlElegida.startsWith("http://") || urlElegida.startsWith("https://")) {
+            try {
+                java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder()
+                        .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+                        .connectTimeout(java.time.Duration.ofSeconds(10))
+                        .build();
+                java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder()
+                        .uri(java.net.URI.create(urlElegida))
+                        .timeout(java.time.Duration.ofSeconds(20))
+                        .GET()
+                        .build();
+                java.net.http.HttpResponse<byte[]> res = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+                if (res.statusCode() >= 200 && res.statusCode() < 300 && res.body() != null && res.body().length > 0) {
+                    return new ArchivoEntregaLeido(nombreElegido, res.body());
+                }
+            } catch (Exception ignored) {}
+        }
+        return null;
     }
 
     private Path resolverArchivoEntrega(String archivoUrl) {
