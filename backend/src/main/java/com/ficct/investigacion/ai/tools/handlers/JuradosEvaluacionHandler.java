@@ -13,16 +13,13 @@ import com.ficct.investigacion.model.Rol;
 import com.ficct.investigacion.model.User;
 import com.ficct.investigacion.service.EvaluacionJuradoService;
 import com.ficct.investigacion.service.JuradoAsignacionService;
+import com.ficct.investigacion.service.StorageService;
 import com.ficct.investigacion.service.TareaService;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.io.File;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.text.Normalizer;
 import java.util.*;
 
@@ -37,19 +34,19 @@ public class JuradosEvaluacionHandler {
     private final EvaluacionJuradoService evaluacionJuradoService;
     private final TareaService tareaService;
     private final CopilotoContextResolver contextResolver;
+    private final StorageService storageService;
     private final ObjectMapper objectMapper = new ObjectMapper();
-
-    @Value("${app.upload.dir:uploads}")
-    private String uploadDir;
 
     public JuradosEvaluacionHandler(JuradoAsignacionService juradoAsignacionService,
                                     EvaluacionJuradoService evaluacionJuradoService,
                                     TareaService tareaService,
-                                    CopilotoContextResolver contextResolver) {
+                                    CopilotoContextResolver contextResolver,
+                                    StorageService storageService) {
         this.juradoAsignacionService = juradoAsignacionService;
         this.evaluacionJuradoService = evaluacionJuradoService;
         this.tareaService = tareaService;
         this.contextResolver = contextResolver;
+        this.storageService = storageService;
     }
 
     public String ejecutar(JsonNode args, User user, String rutaActual, CopilotoResponse response) throws Exception {
@@ -61,29 +58,46 @@ public class JuradosEvaluacionHandler {
         }
 
         if (user.getRol() == Rol.JURADO) {
+            String filtro = args.path("filtro").asText("TODOS").trim().toUpperCase(Locale.ROOT);
             var grupos = evaluacionJuradoService.misGrupos(user.getEmail());
+            long totalEvaluados = grupos.stream().filter(g -> g.evaluado()).count();
+            long totalPendientes = grupos.size() - totalEvaluados;
+
             List<Map<String, Object>> lista = grupos.stream()
-                    .map(g -> Map.<String, Object>of(
-                            "convocatoria", g.convocatoriaTitulo(),
-                            "grupo", g.nombre(),
-                            "evaluado", g.evaluado()
-                    ))
+                    .filter(g -> switch (filtro) {
+                        case "PENDIENTES" -> !g.evaluado();
+                        case "EVALUADOS" -> g.evaluado();
+                        default -> true;
+                    })
+                    .map(g -> {
+                        Map<String, Object> item = new LinkedHashMap<>();
+                        item.put("convocatoriaId", g.convocatoriaId());
+                        item.put("convocatoria", g.convocatoriaTitulo());
+                        item.put("codigo", g.codigo() != null ? g.codigo() : "");
+                        item.put("nombre", g.nombre());
+                        item.put("tipo", g.tipo());
+                        item.put("evaluado", g.evaluado());
+                        item.put("estado", g.evaluado() ? "Evaluado" : "Pendiente de evaluación");
+                        return item;
+                    })
                     .toList();
-            if (!grupos.isEmpty()) {
-                response.setOpciones(List.of(new OpcionNavegacion(
-                        "Ir al Panel de Jurado",
-                        grupos.size() + " grupo(s) asignados",
-                        "/dashboard/jurado",
-                        grupos.stream().filter(g -> !g.evaluado()).count() + " pendiente(s)",
-                        "NAVEGAR"
-                )));
-                response.setAccion("MOSTRAR_OPCIONES");
-            }
+
+            response.setOpciones(List.of(new OpcionNavegacion(
+                    "Abrir Panel de Evaluación",
+                    grupos.size() + " proyecto(s) asignado(s)",
+                    "/dashboard/jurado",
+                    totalPendientes + " pendiente(s)",
+                    "NAVEGAR"
+            )));
+            response.setAccion("MOSTRAR_OPCIONES");
+
             return objectMapper.writeValueAsString(Map.of(
                     "ok", true,
-                    "totalGrupos", grupos.size(),
-                    "pendientes", grupos.stream().filter(g -> !g.evaluado()).count(),
-                    "grupos", lista
+                    "filtroAplicado", filtro,
+                    "totalAsignados", grupos.size(),
+                    "pendientes", totalPendientes,
+                    "evaluados", totalEvaluados,
+                    "proyectos", lista
             ));
         }
 
@@ -122,39 +136,55 @@ public class JuradosEvaluacionHandler {
         String grupoQuery = normalizar(args.path("grupoNombre").asText(""));
         String aulaNombre = args.path("aulaNombre").asText("").trim();
 
+        List<Long> convocatoriaIds = new ArrayList<>();
         ConvocatoriaDTO area = contextResolver.resolverConvocatoria(aulaNombre, rutaActual, user);
-        if (area == null) {
-            return "{\"ok\":false,\"error\":\"Indica la convocatoria o actividad donde está la entrega.\"}";
+        if (area != null) {
+            convocatoriaIds.add(area.getId());
+        } else if (user.getRol() == Rol.JURADO) {
+            evaluacionJuradoService.misGrupos(user.getEmail()).stream()
+                    .map(EvaluacionJuradoService.GrupoAsignado::convocatoriaId)
+                    .distinct()
+                    .forEach(convocatoriaIds::add);
+        }
+        if (convocatoriaIds.isEmpty()) {
+            return "{\"ok\":false,\"error\":\"Indica la convocatoria o proyecto donde está la entrega.\"}";
         }
 
-        List<TareaDTO> tareas = tareaService.listarPorConvocatoria(area.getId(), user.getEmail());
         EntregaTareaDTO encontrada = null;
+        String pdfUrlEncontrada = null;
 
-        for (TareaDTO t : tareas) {
-            try {
-                List<EntregaTareaDTO> entregas = tareaService.listarEntregasPorTarea(t.getId(), user.getEmail());
-                for (EntregaTareaDTO e : entregas) {
-                    if (e.getArchivoUrl() == null || !e.getArchivoUrl().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-                        continue;
+        for (Long convId : convocatoriaIds) {
+            List<TareaDTO> tareas = new ArrayList<>(tareaService.listarPorConvocatoria(convId, user.getEmail()));
+            // Priorizar tareas marcadas para Biblioteca (documento final)
+            tareas.sort(Comparator.comparing(TareaDTO::isPublicarEnBiblioteca).reversed());
+
+            for (TareaDTO t : tareas) {
+                try {
+                    List<EntregaTareaDTO> entregas = tareaService.listarEntregasPorTarea(t.getId(), user.getEmail());
+                    for (EntregaTareaDTO e : entregas) {
+                        String pdfUrl = primerPdfUrl(e.getArchivoUrl());
+                        if (pdfUrl == null) continue;
+                        if (grupoQuery.isBlank()
+                                || (e.getGrupoNombre() != null && normalizar(e.getGrupoNombre()).contains(grupoQuery))
+                                || (e.getEstudianteNombre() != null && normalizar(e.getEstudianteNombre()).contains(grupoQuery))) {
+                            encontrada = e;
+                            pdfUrlEncontrada = pdfUrl;
+                            break;
+                        }
                     }
-                    if (grupoQuery.isBlank()
-                            || (e.getGrupoNombre() != null && normalizar(e.getGrupoNombre()).contains(grupoQuery))
-                            || (e.getEstudianteNombre() != null && normalizar(e.getEstudianteNombre()).contains(grupoQuery))) {
-                        encontrada = e;
-                        break;
-                    }
-                }
-            } catch (Exception ignored) {}
+                } catch (Exception ignored) {}
+                if (encontrada != null) break;
+            }
             if (encontrada != null) break;
         }
 
-        if (encontrada == null) {
+        if (encontrada == null || pdfUrlEncontrada == null) {
             return "{\"ok\":false,\"error\":\"No encontré ninguna entrega PDF que coincida para resumir.\"}";
         }
 
-        String textoExtraido = extraerTextoPdf(encontrada.getArchivoUrl());
+        String textoExtraido = extraerTextoPdf(pdfUrlEncontrada);
         if (textoExtraido.isBlank()) {
-            return "{\"ok\":false,\"error\":\"El PDF no contiene texto seleccionable o no está disponible en disco.\"}";
+            return "{\"ok\":false,\"error\":\"El PDF no contiene texto seleccionable o no está disponible.\"}";
         }
 
         return objectMapper.writeValueAsString(Map.of(
@@ -166,14 +196,30 @@ public class JuradosEvaluacionHandler {
         ));
     }
 
+    private String primerPdfUrl(String archivoUrl) {
+        if (archivoUrl == null || archivoUrl.isBlank()) return null;
+        for (String parte : archivoUrl.split(",")) {
+            String p = parte.trim();
+            if (p.toLowerCase(Locale.ROOT).contains(".pdf")) return p;
+        }
+        return null;
+    }
+
     private String extraerTextoPdf(String archivoUrl) {
         try {
-            String nombreArchivo = Paths.get(archivoUrl).getFileName().toString();
-            Path ruta = Paths.get(uploadDir).resolve(nombreArchivo).normalize();
-            File f = ruta.toFile();
-            if (!f.exists()) return "";
+            String limpio = archivoUrl.trim();
+            int idx = limpio.lastIndexOf("/api/uploads/");
+            String nombreArchivo = idx >= 0 ? limpio.substring(idx + "/api/uploads/".length()) : limpio;
+            if (nombreArchivo.contains("?")) {
+                nombreArchivo = nombreArchivo.substring(0, nombreArchivo.indexOf('?'));
+            }
+            if (nombreArchivo.contains("/")) {
+                nombreArchivo = nombreArchivo.substring(nombreArchivo.lastIndexOf('/') + 1);
+            }
+            byte[] bytes = storageService.readBytes("uploads/" + nombreArchivo);
+            if (bytes == null || bytes.length == 0) return "";
 
-            try (PDDocument doc = Loader.loadPDF(f)) {
+            try (PDDocument doc = Loader.loadPDF(bytes)) {
                 PDFTextStripper stripper = new PDFTextStripper();
                 stripper.setEndPage(Math.min(5, doc.getNumberOfPages()));
                 String text = stripper.getText(doc).replaceAll("\\s+", " ").trim();

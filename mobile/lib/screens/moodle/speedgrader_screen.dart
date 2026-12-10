@@ -42,6 +42,8 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
   final Map<int, TextEditingController> _rubricaControllers = {};
   double _sumaRubricaActual = 0.0;
   bool _isSaving = false;
+  final Map<int, Map<int, Map<String, dynamic>>> _analisisIaPorEntrega = {};
+  final Set<String> _analizandoIaClaves = {};
 
   @override
   void initState() {
@@ -249,6 +251,10 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
 
     final item = filtrados[_currentIndex];
     final entrega = item['entrega'] as Map<String, dynamic>?;
+    final entregaIdNum = entrega?['id'] as num?;
+    if (entregaIdNum != null) {
+      _cargarAnalisisIa(entregaIdNum.toInt());
+    }
 
     final calif = entrega != null ? entrega['calificacion'] : null;
     _notaSimpleCtrl.text = calif != null ? calif.toString() : '';
@@ -312,6 +318,46 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
         _currentIndex = index;
         _inicializarFormularioActual();
       });
+    }
+  }
+
+  Future<void> _cargarAnalisisIa(int entregaId) async {
+    if (_analisisIaPorEntrega.containsKey(entregaId)) return;
+    final lista = await ApiService.getAnalisisIaEntrega(entregaId);
+    if (!mounted) return;
+    final porArchivo = <int, Map<String, dynamic>>{};
+    for (final a in lista) {
+      final idx = (a['archivoIndice'] as num?)?.toInt();
+      if (idx != null) porArchivo[idx] = a;
+    }
+    setState(() {
+      _analisisIaPorEntrega[entregaId] = porArchivo;
+    });
+  }
+
+  Future<void> _detectarIaArchivo(int entregaId, int archivoIndice) async {
+    final key = '${entregaId}_$archivoIndice';
+    if (_analizandoIaClaves.contains(key)) return;
+    setState(() => _analizandoIaClaves.add(key));
+    try {
+      final res = await ApiService.detectarIaEntrega(entregaId, archivoIndice);
+      if (!mounted) return;
+      setState(() {
+        final mapa = Map<int, Map<String, dynamic>>.from(_analisisIaPorEntrega[entregaId] ?? {});
+        mapa[archivoIndice] = res;
+        _analisisIaPorEntrega[entregaId] = mapa;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _analizandoIaClaves.remove(key));
     }
   }
 
@@ -406,6 +452,10 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
 
     final item = filtrados[_currentIndex];
     final entrega = item['entrega'] as Map<String, dynamic>?;
+    final entregaIdNum = entrega?['id'] as num?;
+    if (entregaIdNum != null) {
+      _cargarAnalisisIa(entregaIdNum.toInt());
+    }
     final entregaId = (entrega?['id'] as num?)?.toInt();
 
     if (entregaId == null || entregaId <= 0) {
@@ -975,6 +1025,14 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
                         itemBuilder: (ctx, i) {
                           final fName = nombres[i];
                           final fUrl = i < urls.length ? urls[i] : (urls.isNotEmpty ? urls.first : null);
+                          final entregaIdInt = (entrega?['id'] as num?)?.toInt();
+                          final lowerName = fName.toLowerCase();
+                          final esAnalizable = entregaIdInt != null &&
+                              (lowerName.endsWith('.pdf') || lowerName.endsWith('.docx'));
+                          final mapaIa = entregaIdInt != null ? _analisisIaPorEntrega[entregaIdInt] : null;
+                          final iaData = mapaIa?[i];
+                          final iaCargando = entregaIdInt != null && _analizandoIaClaves.contains('${entregaIdInt}_$i');
+                          final iaPct = (iaData?['porcentajeIa'] as num?)?.toDouble();
 
                           return Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -983,34 +1041,85 @@ class _SpeedGraderScreenState extends State<SpeedGraderScreen> {
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: isDark ? AppTheme.darkLine : AppTheme.lineSoft),
                             ),
-                            child: Row(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(_getFileIcon(fName), color: _getFileColor(fName), size: 24),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    fName,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark ? AppTheme.darkInk : AppTheme.ink,
+                                Row(
+                                  children: [
+                                    Icon(_getFileIcon(fName), color: _getFileColor(fName), size: 24),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        fName,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark ? AppTheme.darkInk : AppTheme.ink,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                    const SizedBox(width: 6),
+                                    if (esAnalizable) ...[
+                                      OutlinedButton.icon(
+                                        onPressed: iaCargando ? null : () => _detectarIaArchivo(entregaIdInt, i),
+                                        icon: iaCargando
+                                            ? const SizedBox(
+                                                width: 12,
+                                                height: 12,
+                                                child: CircularProgressIndicator(strokeWidth: 2),
+                                              )
+                                            : const Icon(Icons.psychology_alt_rounded, size: 14),
+                                        label: Text(iaCargando ? 'Analizando...' : 'Detectar IA',
+                                            style: const TextStyle(fontSize: 11)),
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                          minimumSize: Size.zero,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    ElevatedButton.icon(
+                                      onPressed: (fUrl != null && fUrl.isNotEmpty) ? () => _abrirArchivo(fUrl, fName) : null,
+                                      icon: const Icon(Icons.visibility_rounded, size: 14),
+                                      label: const Text('Ver', style: TextStyle(fontSize: 11)),
+                                      style: ElevatedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                        backgroundColor: AppTheme.accentSoft,
+                                        foregroundColor: AppTheme.accentDark,
+                                        elevation: 0,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 8),
-                                ElevatedButton.icon(
-                                  onPressed: (fUrl != null && fUrl.isNotEmpty) ? () => _abrirArchivo(fUrl, fName) : null,
-                                  icon: const Icon(Icons.visibility_rounded, size: 14),
-                                  label: const Text('Ver', style: TextStyle(fontSize: 11)),
-                                  style: ElevatedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                    backgroundColor: AppTheme.accentSoft,
-                                    foregroundColor: AppTheme.accentDark,
-                                    elevation: 0,
+                                if (iaPct != null) ...[
+                                  const SizedBox(height: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: (iaPct >= 70
+                                              ? Colors.red
+                                              : iaPct >= 30
+                                                  ? Colors.orange
+                                                  : Colors.green)
+                                          .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      'IA: ${iaPct.toStringAsFixed(1)}% · ${iaData?['fuente'] ?? 'Análisis'} · ${iaData?['caracteresAnalizados'] ?? 0} caracteres',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: iaPct >= 70
+                                            ? Colors.redAccent
+                                            : iaPct >= 30
+                                                ? Colors.orangeAccent
+                                                : Colors.green,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           );

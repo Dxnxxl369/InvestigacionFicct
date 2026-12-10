@@ -47,10 +47,11 @@ public class CopilotoToolRegistry {
             );
         };
 
-        Set<String> transversales = Set.of(
-                "consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "consultar_detalle_convocatoria",
-                "buscar_biblioteca", "navegar_a"
-        );
+        Set<String> transversales = rol == Rol.JURADO
+                ? Set.of("consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "consultar_detalle_convocatoria",
+                        "jurados_y_resumen_pdf", "buscar_biblioteca", "navegar_a")
+                : Set.of("consultar_mis_aulas_y_pendientes", "consultar_convocatorias", "consultar_detalle_convocatoria",
+                        "buscar_biblioteca", "navegar_a");
 
         Set<String> ramaTools = switch (rama) {
             case "AULAS_TAREAS" -> Set.of("consultar_mis_aulas_y_pendientes", "consultar_detalle_convocatoria", "gestionar_tarea_modulo", "marcar_tarea_biblioteca", "seguimiento_y_notas", "designar_docentes_o_jurados", "navegar_a");
@@ -241,10 +242,11 @@ public class CopilotoToolRegistry {
                         )),
 
                 tool("jurados_y_resumen_pdf",
-                        "Consulta estado de jurados/evaluaciones o extrae texto de una entrega PDF para resumirla al jurado/docente SIN calificar ni sugerir nota.",
+                        "Para JURADO: lista sus proyectos asignados (pendientes o evaluados) con botón al Panel de Evaluación, o resume el PDF de un proyecto asignado SIN calificar ni sugerir nota. Para ADMIN/DOCENTE: consulta jurados y evaluaciones de una convocatoria.",
                         List.of("accion"),
                         Map.of(
                                 "accion", Map.of("type", "string", "enum", List.of("ESTADO_JURADOS", "RESUMIR_ENTREGA")),
+                                "filtro", Map.of("type", "string", "enum", List.of("TODOS", "PENDIENTES", "EVALUADOS")),
                                 "aulaNombre", Map.of("type", "string"),
                                 "grupoNombre", Map.of("type", "string")
                         )),

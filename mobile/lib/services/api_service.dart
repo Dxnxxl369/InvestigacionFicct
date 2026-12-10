@@ -1271,6 +1271,47 @@ class ApiService {
     return null;
   }
 
+  // Docente/Admin: Obtener análisis IA guardados de una entrega
+  static Future<List<Map<String, dynamic>>> getAnalisisIaEntrega(int entregaId) async {
+    try {
+      final headers = await _headers();
+      final res = await http.get(
+        Uri.parse('$baseUrl/entregas/$entregaId/analisis-ia'),
+        headers: headers,
+      ).timeout(const Duration(seconds: 10));
+
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+        if (decoded is List) {
+          return decoded.cast<Map<String, dynamic>>();
+        }
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error al obtener análisis IA de entrega $entregaId: $e');
+    }
+    return [];
+  }
+
+  // Docente/Admin: Ejecutar detección de IA en un archivo PDF/DOCX de una entrega
+  static Future<Map<String, dynamic>> detectarIaEntrega(int entregaId, int archivoIndice) async {
+    final headers = await _headers();
+    final res = await http.post(
+      Uri.parse('$baseUrl/entregas/$entregaId/analisis-ia/$archivoIndice'),
+      headers: headers,
+    ).timeout(const Duration(seconds: 45));
+
+    final bodyText = utf8.decode(res.bodyBytes);
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      return Map<String, dynamic>.from(jsonDecode(bodyText) as Map);
+    }
+    String msg = 'No se pudo analizar el documento (${res.statusCode}).';
+    try {
+      final err = jsonDecode(bodyText);
+      if (err is Map && err['error'] != null) msg = err['error'].toString();
+    } catch (_) {}
+    throw Exception(msg);
+  }
+
   // ==========================================
   // ACTIVIDADES DE SELECCIÓN DE GRUPO (MOODLE)
   // ==========================================
