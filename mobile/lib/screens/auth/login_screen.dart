@@ -25,6 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _isLoading = false;
+  bool _obscurePass = true;
   String? _errorMessage;
   String _currentServer = ApiService.baseUrl;
   bool? _connectionSuccess;
@@ -352,10 +353,17 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 14),
               TextField(
                 controller: _passCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
+                obscureText: _obscurePass,
+                decoration: InputDecoration(
                   labelText: 'Contraseña',
-                  prefixIcon: Icon(Icons.lock_outline_rounded),
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscurePass ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                    ),
+                    tooltip: _obscurePass ? 'Mostrar contraseña' : 'Ocultar contraseña',
+                    onPressed: () => setState(() => _obscurePass = !_obscurePass),
+                  ),
                 ),
               ),
               const SizedBox(height: 18),
