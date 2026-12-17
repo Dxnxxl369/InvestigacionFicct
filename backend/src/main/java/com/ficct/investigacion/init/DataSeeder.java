@@ -51,8 +51,8 @@ public class DataSeeder implements CommandLineRunner {
 
     private void seedPermisos() {
         String[] modulos = documentosColaborativosHabilitados
-                ? new String[]{"CONVOCATORIAS", "USUARIOS", "DOCUMENTOS", "CERTIFICADOS"}
-                : new String[]{"CONVOCATORIAS", "USUARIOS", "CERTIFICADOS"};
+                ? new String[]{"CONVOCATORIAS", "PLANTILLAS", "USUARIOS", "DOCUMENTOS", "CERTIFICADOS"}
+                : new String[]{"CONVOCATORIAS", "PLANTILLAS", "USUARIOS", "CERTIFICADOS"};
 
         for (Rol rol : Rol.values()) {
             for (String modulo : modulos) {
@@ -65,9 +65,9 @@ public class DataSeeder implements CommandLineRunner {
                         puedeEditar = true;
                     }
                     case DOCENTE -> {
-                        puedeVer = "CONVOCATORIAS".equals(modulo)
+                        puedeVer = "CONVOCATORIAS".equals(modulo) || "PLANTILLAS".equals(modulo)
                                 || "DOCUMENTOS".equals(modulo) || "CERTIFICADOS".equals(modulo);
-                        puedeEditar = "CONVOCATORIAS".equals(modulo) || "DOCUMENTOS".equals(modulo);
+                        puedeEditar = "CONVOCATORIAS".equals(modulo) || "PLANTILLAS".equals(modulo) || "DOCUMENTOS".equals(modulo);
                     }
                     case JURADO -> {
                         puedeVer = "CONVOCATORIAS".equals(modulo)

@@ -1473,6 +1473,13 @@ export const plantillasAPI = {
       method: "PUT", headers: { "Content-Type": "application/json", ...getAuthHeader() }, body: JSON.stringify({ plantillaIds }),
     }));
   },
+  async generarStudioPrompt(prompt: string, plantillaActual?: PlantillaDTO | null): Promise<PlantillaDTO> {
+    return handleResponse<PlantillaDTO>(await fetch(`${API_BASE_URL}/plantillas/studio-prompt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeader() },
+      body: JSON.stringify({ prompt, plantillaActual: plantillaActual ?? null }),
+    }));
+  },
 };
 
 export interface CriterioEvaluacionJurado { id: string; texto: string }

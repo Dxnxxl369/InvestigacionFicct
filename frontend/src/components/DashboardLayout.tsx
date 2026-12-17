@@ -141,14 +141,16 @@ export default function DashboardLayout({
           },
         ]
       : []),
-    ...(["ADMIN", "DOCENTE"].includes(user.rol)
+    ...(canViewModule("PLANTILLAS") || ["ADMIN", "DOCENTE"].includes(user.rol)
       ? [{
           href: "/dashboard/plantillas",
           label: "Plantillas",
           icon: Layers3,
           isActive: pathname === "/dashboard/plantillas",
-        },
-        {
+        }]
+      : []),
+    ...(["ADMIN", "DOCENTE"].includes(user.rol)
+      ? [{
           href: "/dashboard/reportes",
           label: "Reportes IA",
           icon: BarChart3,
