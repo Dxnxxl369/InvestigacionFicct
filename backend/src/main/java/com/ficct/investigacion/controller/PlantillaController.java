@@ -145,12 +145,12 @@ public class PlantillaController {
                     REGLAS ESTRICTAS:
                     1. Si `plantillaActual` no es null y el usuario pide agregar, insertar (ej. "después de Banner"), quitar, reordenar o editar tareas sobre ella, conserva TODAS las tareas existentes de `plantillaActual` e inserta/actualiza en la posición exacta solicitada respetando el orden secuencial.
                     2. Formatos permitidos (`tiposArchivosPermitidos`):
-                       - Si pide foto / imagen / solo foto -> ".png, .jpg, .jpeg, .webp"
-                       - Si pide "solo .docx" o "solo word" -> ".docx"
-                       - Si pide "solo .pdf" o "tipo pdf" -> ".pdf"
+                       - Si pide una extensión específica ("solo .png", "solo .pdf", "solo .docx"), coloca ÚNICAMENTE esa extensión.
+                       - Si pide "foto" o "imagen" o "tipo foto" sin restringir a una extensión -> ".png, .jpg, .jpeg, .webp"
+                       - Si pide "word" -> ".docx"
                        - Si pide "documento" o "pdf o word" (sin restringir a uno) -> ".pdf, .docx"
                     3. NUNCA inventes fechas ni horas: si el usuario no especifica fechas exactas, deja `fechaHabilitacion`, `fechaEntrega` y `fechaLimite` en null.
-                    4. Respeta el `titulo` solicitado para la plantilla y para cada tarea.
+                    4. Analiza toda la instrucción completa aunque esté desordenada; no agregues ni quites tareas de las solicitadas y respeta el `titulo` pedido para el módulo y cada tarea.
                     """;
 
             String userMsg = "plantillaActual=" + actualJson + "\nInstrucción del usuario: " + prompt;
@@ -160,7 +160,7 @@ public class PlantillaController {
                             Map.of("role", "user", "content", userMsg)
                     ),
                     "temperature", 0.15,
-                    "max_tokens", 1600
+                    "max_tokens", 2000
             ));
 
             String raw = llmResp.path("choices").path(0).path("message").path("content").asText("")
@@ -171,6 +171,9 @@ public class PlantillaController {
                     .trim();
 
             JsonNode parsed = objectMapper.readTree(raw);
+            if (parsed.has("plantilla") && parsed.get("plantilla").isObject()) {
+                parsed = parsed.get("plantilla");
+            }
             return ResponseEntity.ok(parsed);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

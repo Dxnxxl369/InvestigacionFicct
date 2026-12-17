@@ -273,14 +273,17 @@ export default function PlantillasPage() {
   }, [DRAFTS_STORAGE_KEY]);
 
   const persistirBorradores = useCallback(
-    (next: StudioBorrador[]) => {
-      const ordenados = [...next]
-        .sort((a, b) => a.ordenBorrador - b.ordenBorrador)
-        .map((b, idx) => ({ ...b, ordenBorrador: idx + 1 }));
-      setBorradores(ordenados);
-      try {
-        localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(ordenados));
-      } catch {}
+    (updater: StudioBorrador[] | ((prev: StudioBorrador[]) => StudioBorrador[])) => {
+      setBorradores((prev) => {
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        const ordenados = [...next]
+          .sort((a, b) => a.ordenBorrador - b.ordenBorrador)
+          .map((b, idx) => ({ ...b, ordenBorrador: idx + 1 }));
+        try {
+          localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(ordenados));
+        } catch {}
+        return ordenados;
+      });
     },
     [DRAFTS_STORAGE_KEY]
   );
@@ -332,6 +335,19 @@ export default function PlantillasPage() {
     return activeStudioCard.plantilla.actividades[selectedTaskIndex] || null;
   }, [activeStudioCard, selectedTaskIndex]);
 
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const enfocarTarjetaEnLienzo = useCallback((key: string) => {
+    setTimeout(() => {
+      const canvas = canvasRef.current;
+      const cardEl = cardRefs.current[key];
+      if (!canvas || !cardEl) return;
+      const targetX = -(cardEl.offsetLeft - Math.max(24, (canvas.clientWidth - cardEl.offsetWidth) / 2));
+      setPan({ x: Math.min(20, targetX), y: 0 });
+    }, 60);
+  }, []);
+
   // Mutar plantilla dentro del Studio (si es guardada, actualiza estado local; si es borrador, persiste en borradores)
   const mutarPlantillaStudio = (
     kind: "saved" | "draft",
@@ -340,8 +356,8 @@ export default function PlantillasPage() {
   ) => {
     if (!puedeEditar) return;
     if (kind === "draft") {
-      persistirBorradores(
-        borradores.map((b) =>
+      persistirBorradores((prev) =>
+        prev.map((b) =>
           b.draftKey === key
             ? {
                 ...b,
@@ -360,16 +376,19 @@ export default function PlantillasPage() {
 
   const crearBorradorStudio = (tpl: PlantillaDTO, seleccionar = true): string => {
     const draftKey = `draft-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const nuevo: StudioBorrador = {
-      draftKey,
-      ordenBorrador: borradores.length + 1,
-      updatedAt: new Date().toISOString(),
-      plantilla: tpl,
-    };
-    persistirBorradores([...borradores, nuevo]);
+    persistirBorradores((prev) => [
+      ...prev,
+      {
+        draftKey,
+        ordenBorrador: prev.length + 1,
+        updatedAt: new Date().toISOString(),
+        plantilla: tpl,
+      },
+    ]);
     if (seleccionar) {
       setActiveStudioRef({ kind: "draft", key: draftKey });
       setSelectedTaskIndex(tpl.actividades.length > 0 ? 0 : null);
+      enfocarTarjetaEnLienzo(draftKey);
     }
     return draftKey;
   };
@@ -398,7 +417,7 @@ export default function PlantillasPage() {
         ? await plantillasAPI.actualizar(tpl.id, tpl)
         : await plantillasAPI.crear(tpl);
       if (kind === "draft") {
-        persistirBorradores(borradores.filter((b) => b.draftKey !== key));
+        persistirBorradores((prev) => prev.filter((b) => b.draftKey !== key));
       }
       await cargar();
       setActiveStudioRef({ kind: "saved", key: `saved-${guardada.id}` });
@@ -525,6 +544,7 @@ export default function PlantillasPage() {
     let targetKey: string;
     if (activeStudioCard) {
       targetKey = activeStudioCard.key;
+      enfocarTarjetaEnLienzo(targetKey);
     } else {
       targetKey = crearBorradorStudio(
         { titulo: "Generando plantilla...", descripcion: "", actividades: [] },
@@ -562,13 +582,18 @@ export default function PlantillasPage() {
         actividades: actividadesLimpias,
       }));
       setSelectedTaskIndex(actividadesLimpias.length > 0 ? 0 : null);
+      enfocarTarjetaEnLienzo(targetKey);
       setStudioPrompt("");
       setMensaje(
         targetKind === "draft"
-          ? "Borrador generado con IA. Revisa, ajusta y guarda cuando estés listo."
-          : "Plantilla actualizada con IA. Pulsa 'Guardar en BD' para confirmar los cambios."
+          ? "Borrador generado con IA. Revisa, ajusta y pulsa Guardar o déjalo en Borradores."
+          : "Plantilla actualizada con IA. Pulsa 'Guardar' para confirmar los cambios."
       );
     } catch (e) {
+      if (!activeStudioCard) {
+        persistirBorradores((prev) => prev.filter((b) => b.draftKey !== targetKey));
+        setActiveStudioRef(null);
+      }
       setError(e instanceof Error ? e.message : "No se pudo procesar el prompt de plantilla.");
     } finally {
       setGenerandoIa(false);
@@ -900,6 +925,7 @@ export default function PlantillasPage() {
               <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
                 {/* Lienzo Pannable (arrastrar para desplazarse) */}
                 <div
+                  ref={canvasRef}
                   onPointerDown={handleCanvasPointerDown}
                   onPointerMove={handleCanvasPointerMove}
                   onPointerUp={handleCanvasPointerUp}
@@ -966,6 +992,9 @@ export default function PlantillasPage() {
                         return (
                           <div
                             key={card.key}
+                            ref={(el) => {
+                              cardRefs.current[card.key] = el;
+                            }}
                             data-studio-card
                             onClick={(e) => {
                               if ((e.target as HTMLElement).closest("[data-task-row]")) return;
@@ -1176,8 +1205,8 @@ export default function PlantillasPage() {
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        persistirBorradores(
-                                          borradores.filter((b) => b.draftKey !== card.key)
+                                        persistirBorradores((prev) =>
+                                          prev.filter((b) => b.draftKey !== card.key)
                                         )
                                       }
                                       className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10"
@@ -1186,13 +1215,25 @@ export default function PlantillasPage() {
                                       <Trash2 size={13} />
                                     </button>
                                   )}
+                                  {card.kind === "saved" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        crearBorradorStudio(structuredClone(card.plantilla));
+                                        setMensaje("Copia guardada en Borradores.");
+                                      }}
+                                      className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-600 hover:bg-amber-500/20 dark:text-amber-300"
+                                    >
+                                      Borrador
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     disabled={guardando}
                                     onClick={() => void guardarDesdeStudioEnBd(card.kind, card.key)}
                                     className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-90 disabled:opacity-50"
                                   >
-                                    <Save size={12} /> Guardar en BD
+                                    <Save size={12} /> Guardar
                                   </button>
                                 </div>
                               </div>
@@ -1641,7 +1682,7 @@ export default function PlantillasPage() {
                               onClick={() => void guardarDesdeStudioEnBd("draft", b.draftKey)}
                               className="rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-white"
                             >
-                              Guardar en BD
+                              Guardar
                             </button>
                           )}
                         </div>
