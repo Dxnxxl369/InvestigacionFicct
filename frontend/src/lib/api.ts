@@ -1473,12 +1473,17 @@ export const plantillasAPI = {
       method: "PUT", headers: { "Content-Type": "application/json", ...getAuthHeader() }, body: JSON.stringify({ plantillaIds }),
     }));
   },
-  async generarStudioPrompt(prompt: string, plantillaActual?: PlantillaDTO | null): Promise<PlantillaDTO> {
-    return handleResponse<PlantillaDTO>(await fetch(`${API_BASE_URL}/plantillas/studio-prompt`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...getAuthHeader() },
-      body: JSON.stringify({ prompt, plantillaActual: plantillaActual ?? null }),
-    }));
+  async generarStudioPrompt(
+    prompt: string,
+    plantillaActual?: PlantillaDTO | null
+  ): Promise<PlantillaDTO & { modo?: "CREACION" | "EDICION"; tituloEditado?: boolean; indicesEditados?: number[] }> {
+    return handleResponse<PlantillaDTO & { modo?: "CREACION" | "EDICION"; tituloEditado?: boolean; indicesEditados?: number[] }>(
+      await fetch(`${API_BASE_URL}/plantillas/studio-prompt`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeader() },
+        body: JSON.stringify({ prompt, plantillaActual: plantillaActual ?? null }),
+      })
+    );
   },
 };
 

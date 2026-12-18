@@ -203,6 +203,9 @@ export default function PlantillasPage() {
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
 
+  // Tarjetas temporales de sesión (aún no guardadas ni pasadas a Borrador)
+  const [unsavedCards, setUnsavedCards] = useState<{ key: string; plantilla: PlantillaDTO }[]>([]);
+
   // Borradores locales (ordenados)
   const [borradores, setBorradores] = useState<StudioBorrador[]>([]);
 
@@ -217,17 +220,19 @@ export default function PlantillasPage() {
   const [busquedaPlantilla, setBusquedaPlantilla] = useState("");
 
   // Estados Studio IA
-  const [activeStudioRef, setActiveStudioRef] = useState<{ kind: "saved" | "draft"; key: string } | null>(null);
+  const [activeStudioRef, setActiveStudioRef] = useState<{ kind: "saved" | "draft" | "unsaved"; key: string } | null>(null);
   const [selectedTaskIndex, setSelectedTaskIndex] = useState<number | null>(null);
   const [sideTab, setSideTab] = useState<"paleta" | "inspector" | "json">("paleta");
   const [studioPrompt, setStudioPrompt] = useState("");
   const [generandoIa, setGenerandoIa] = useState(false);
   const [skeletonTargetKey, setSkeletonTargetKey] = useState<string | null>(null);
+  const [editedHighlight, setEditedHighlight] = useState<{ key: string; titulo: boolean; indices: number[] } | null>(null);
+  const [draggingTaskKey, setDraggingTaskKey] = useState<string | null>(null);
   const [dropSlotHover, setDropSlotHover] = useState<string | null>(null);
   const [escuchandoVoz, setEscuchandoVoz] = useState(false);
   const dragRef = useRef<
     | { kind: "preset"; actividad: PlantillaActividadDTO }
-    | { kind: "move"; sourceKind: "saved" | "draft"; sourceKey: string; taskIndex: number }
+    | { kind: "move"; sourceKind: "saved" | "draft" | "unsaved"; sourceKey: string; taskIndex: number }
     | null
   >(null);
 
@@ -303,8 +308,24 @@ export default function PlantillasPage() {
     }
   }, [modalTipos, tipoActivo, tipos]);
 
-  // Colección combinada en el lienzo Studio: primero borradores en su orden, luego guardadas
+  useEffect(() => {
+    if (typeof window === "undefined" || unsavedCards.length === 0) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "Tienes plantillas en Studio que aún no guardaste ni pasaste a Borradores.";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [unsavedCards.length]);
+
+  // Colección combinada en el lienzo Studio: sin guardar (sesión) -> borradores -> guardadas
   const studioCards = useMemo(() => {
+    const unsaved = unsavedCards.map((u) => ({
+      kind: "unsaved" as const,
+      key: u.key,
+      ordenBorrador: null as number | null,
+      plantilla: u.plantilla,
+    }));
     const draftCards = borradores.map((b) => ({
       kind: "draft" as const,
       key: b.draftKey,
@@ -317,8 +338,8 @@ export default function PlantillasPage() {
       ordenBorrador: null as number | null,
       plantilla: p,
     }));
-    return [...draftCards, ...savedCards];
-  }, [borradores, plantillas]);
+    return [...unsaved, ...draftCards, ...savedCards];
+  }, [unsavedCards, borradores, plantillas]);
 
   const activeStudioCard = useMemo(
     () =>
@@ -348,14 +369,18 @@ export default function PlantillasPage() {
     }, 60);
   }, []);
 
-  // Mutar plantilla dentro del Studio (si es guardada, actualiza estado local; si es borrador, persiste en borradores)
+  // Mutar plantilla dentro del Studio (unsaved, draft o saved)
   const mutarPlantillaStudio = (
-    kind: "saved" | "draft",
+    kind: "saved" | "draft" | "unsaved",
     key: string,
     updater: (p: PlantillaDTO) => PlantillaDTO
   ) => {
     if (!puedeEditar) return;
-    if (kind === "draft") {
+    if (kind === "unsaved") {
+      setUnsavedCards((prev) =>
+        prev.map((u) => (u.key === key ? { ...u, plantilla: updater(u.plantilla) } : u))
+      );
+    } else if (kind === "draft") {
       persistirBorradores((prev) =>
         prev.map((b) =>
           b.draftKey === key
@@ -374,7 +399,20 @@ export default function PlantillasPage() {
     }
   };
 
-  const crearBorradorStudio = (tpl: PlantillaDTO, seleccionar = true): string => {
+  const crearSinGuardarStudio = (tpl: PlantillaDTO, seleccionar = false): string => {
+    const key = `unsaved-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    setUnsavedCards((prev) => [{ key, plantilla: tpl }, ...prev]);
+    if (seleccionar) {
+      setActiveStudioRef({ kind: "unsaved", key });
+      setSelectedTaskIndex(tpl.actividades.length > 0 ? 0 : null);
+    }
+    enfocarTarjetaEnLienzo(key);
+    return key;
+  };
+
+  const moverABorrador = (kind: "saved" | "unsaved", key: string) => {
+    const card = studioCards.find((c) => c.kind === kind && c.key === key);
+    if (!card) return;
     const draftKey = `draft-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     persistirBorradores((prev) => [
       ...prev,
@@ -382,18 +420,18 @@ export default function PlantillasPage() {
         draftKey,
         ordenBorrador: prev.length + 1,
         updatedAt: new Date().toISOString(),
-        plantilla: tpl,
+        plantilla: structuredClone(card.plantilla),
       },
     ]);
-    if (seleccionar) {
-      setActiveStudioRef({ kind: "draft", key: draftKey });
-      setSelectedTaskIndex(tpl.actividades.length > 0 ? 0 : null);
-      enfocarTarjetaEnLienzo(draftKey);
+    if (kind === "unsaved") {
+      setUnsavedCards((prev) => prev.filter((u) => u.key !== key));
     }
-    return draftKey;
+    setActiveStudioRef({ kind: "draft", key: draftKey });
+    enfocarTarjetaEnLienzo(draftKey);
+    setMensaje(`"${card.plantilla.titulo || "Plantilla"}" guardada en Borradores.`);
   };
 
-  const guardarDesdeStudioEnBd = async (kind: "saved" | "draft", key: string) => {
+  const guardarDesdeStudioEnBd = async (kind: "saved" | "draft" | "unsaved", key: string) => {
     if (!puedeEditar) return;
     const card = studioCards.find((c) => c.kind === kind && c.key === key);
     if (!card) return;
@@ -403,7 +441,7 @@ export default function PlantillasPage() {
       return;
     }
     if (tpl.actividades.length === 0) {
-      setError("Agrega al menos una tarea antes de guardar en la base de datos.");
+      setError("Agrega al menos una tarea antes de guardar.");
       return;
     }
     if (tpl.actividades.some((a) => !a.titulo.trim())) {
@@ -418,10 +456,13 @@ export default function PlantillasPage() {
         : await plantillasAPI.crear(tpl);
       if (kind === "draft") {
         persistirBorradores((prev) => prev.filter((b) => b.draftKey !== key));
+      } else if (kind === "unsaved") {
+        setUnsavedCards((prev) => prev.filter((u) => u.key !== key));
       }
       await cargar();
       setActiveStudioRef({ kind: "saved", key: `saved-${guardada.id}` });
-      setMensaje(`Plantilla "${guardada.titulo}" guardada en base de datos.`);
+      enfocarTarjetaEnLienzo(`saved-${guardada.id}`);
+      setMensaje(`Plantilla "${guardada.titulo}" guardada correctamente.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar la plantilla.");
     } finally {
@@ -431,11 +472,12 @@ export default function PlantillasPage() {
 
   // Drag & Drop Studio
   const handleDropEnSlot = (
-    targetKind: "saved" | "draft",
+    targetKind: "saved" | "draft" | "unsaved",
     targetKey: string,
     insertIndex: number
   ) => {
     setDropSlotHover(null);
+    setDraggingTaskKey(null);
     if (!puedeEditar || !dragRef.current) return;
     const payload = dragRef.current;
     dragRef.current = null;
@@ -532,7 +574,7 @@ export default function PlantillasPage() {
     setEscuchandoVoz(true);
   };
 
-  // Prompt IA Studio con Skeleton Shimmer
+  // Prompt IA Studio con Skeleton Shimmer (Creación vs Edición granular)
   const ejecutarPromptStudio = async () => {
     if (!puedeEditar || !studioPrompt.trim() || generandoIa) return;
     const promptTexto = studioPrompt.trim();
@@ -540,24 +582,32 @@ export default function PlantillasPage() {
     setMensaje("");
     setGenerandoIa(true);
 
-    let targetKind: "saved" | "draft" = activeStudioCard ? activeStudioCard.kind : "draft";
+    const pideCrearOtra = /\b(crea|genera|haz|arma)\s+(otra|una\s+nueva|un\s+nuevo|otro\s+m[oó]dulo|otra\s+plantilla)\b/i.test(
+      promptTexto
+    );
+    const esEdicionDeReferencia = Boolean(activeStudioCard && !pideCrearOtra);
+
+    let targetKind: "saved" | "draft" | "unsaved" = esEdicionDeReferencia
+      ? activeStudioCard!.kind
+      : "unsaved";
     let targetKey: string;
-    if (activeStudioCard) {
-      targetKey = activeStudioCard.key;
+
+    if (esEdicionDeReferencia) {
+      targetKey = activeStudioCard!.key;
       enfocarTarjetaEnLienzo(targetKey);
     } else {
-      targetKey = crearBorradorStudio(
+      targetKey = crearSinGuardarStudio(
         { titulo: "Generando plantilla...", descripcion: "", actividades: [] },
-        true
+        false
       );
-      targetKind = "draft";
+      targetKind = "unsaved";
+      setSkeletonTargetKey(targetKey);
     }
-    setSkeletonTargetKey(targetKey);
 
     try {
       const resultado = await plantillasAPI.generarStudioPrompt(
         promptTexto,
-        activeStudioCard ? activeStudioCard.plantilla : null
+        esEdicionDeReferencia ? activeStudioCard!.plantilla : null
       );
       const actividadesLimpias: PlantillaActividadDTO[] = (resultado.actividades || []).map((a) => ({
         id: a.id,
@@ -581,18 +631,30 @@ export default function PlantillasPage() {
         descripcion: resultado.descripcion ?? prev.descripcion ?? "",
         actividades: actividadesLimpias,
       }));
-      setSelectedTaskIndex(actividadesLimpias.length > 0 ? 0 : null);
+
+      if (esEdicionDeReferencia) {
+        const indices =
+          Array.isArray(resultado.indicesEditados) && resultado.indicesEditados.length > 0
+            ? resultado.indicesEditados
+            : [];
+        setEditedHighlight({
+          key: targetKey,
+          titulo: Boolean(resultado.tituloEditado),
+          indices,
+        });
+        setTimeout(() => setEditedHighlight(null), 2200);
+        setMensaje("Edición puntual aplicada. Pulsa 'Guardar' o 'Borrador' para conservarla.");
+      } else {
+        setActiveStudioRef(null);
+        setSelectedTaskIndex(null);
+        setMensaje("Nueva plantilla generada en el lienzo. Haz clic sobre ella para editarla, o pulsa Guardar / Borrador.");
+      }
+
       enfocarTarjetaEnLienzo(targetKey);
       setStudioPrompt("");
-      setMensaje(
-        targetKind === "draft"
-          ? "Borrador generado con IA. Revisa, ajusta y pulsa Guardar o déjalo en Borradores."
-          : "Plantilla actualizada con IA. Pulsa 'Guardar' para confirmar los cambios."
-      );
     } catch (e) {
-      if (!activeStudioCard) {
-        persistirBorradores((prev) => prev.filter((b) => b.draftKey !== targetKey));
-        setActiveStudioRef(null);
+      if (!esEdicionDeReferencia) {
+        setUnsavedCards((prev) => prev.filter((u) => u.key !== targetKey));
       }
       setError(e instanceof Error ? e.message : "No se pudo procesar el prompt de plantilla.");
     } finally {
@@ -858,6 +920,11 @@ export default function PlantillasPage() {
 
               {puedeEditar && (
                 <>
+                  {unsavedCards.length > 0 && (
+                    <span className="rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-1 text-[11px] font-bold text-amber-600 dark:text-amber-300">
+                      {unsavedCards.length} sin guardar
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={abrirTipos}
@@ -871,11 +938,14 @@ export default function PlantillasPage() {
                       if (modoVista === "normal") {
                         editar(nuevaPlantilla());
                       } else {
-                        crearBorradorStudio({
-                          titulo: `Nueva Plantilla ${borradores.length + 1}`,
-                          descripcion: "",
-                          actividades: [],
-                        });
+                        crearSinGuardarStudio(
+                          {
+                            titulo: `Nueva Plantilla ${unsavedCards.length + 1}`,
+                            descripcion: "",
+                            actividades: [],
+                          },
+                          true
+                        );
                         setModoVista("studio");
                       }
                     }}
@@ -1010,7 +1080,11 @@ export default function PlantillasPage() {
                             <div className="flex items-start justify-between gap-2 rounded-t-2xl border-b border-line bg-gradient-to-r from-emerald-500/10 via-sky-500/10 to-transparent p-3.5">
                               <div className="min-w-0 flex-1">
                                 <div className="mb-1 flex items-center gap-1.5">
-                                  {card.kind === "draft" ? (
+                                  {card.kind === "unsaved" ? (
+                                    <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-300">
+                                      Sin guardar (sesión)
+                                    </span>
+                                  ) : card.kind === "draft" ? (
                                     <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-300">
                                       Borrador #{card.ordenBorrador}
                                     </span>
@@ -1024,6 +1098,11 @@ export default function PlantillasPage() {
                                       Referencia IA
                                     </span>
                                   )}
+                                  {generandoIa && isRef && !isSkeleton && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 animate-pulse">
+                                      Editando...
+                                    </span>
+                                  )}
                                 </div>
                                 <input
                                   disabled={!puedeEditar}
@@ -1035,7 +1114,11 @@ export default function PlantillasPage() {
                                     }))
                                   }
                                   placeholder="Nombre de plantilla..."
-                                  className="w-full rounded-lg bg-transparent px-1.5 py-0.5 text-sm font-bold text-ink outline-none focus:bg-paper-sunken"
+                                  className={`w-full rounded-lg px-1.5 py-0.5 text-sm font-bold text-ink outline-none focus:bg-paper-sunken transition-all ${
+                                    editedHighlight?.key === card.key && editedHighlight.titulo
+                                      ? "bg-emerald-500/20 ring-2 ring-emerald-400 animate-pulse"
+                                      : "bg-transparent"
+                                  }`}
                                 />
                               </div>
                             </div>
@@ -1058,8 +1141,13 @@ export default function PlantillasPage() {
                                 <>
                                   {card.plantilla.actividades.map((act, idx) => {
                                     const slotId = `${card.key}-slot-${idx}`;
+                                    const taskDragId = `${card.key}-${idx}`;
                                     const isTaskSel =
                                       isRef && selectedTaskIndex === idx;
+                                    const isTaskEdited =
+                                      editedHighlight?.key === card.key &&
+                                      editedHighlight.indices.includes(idx);
+                                    const isBeingDragged = draggingTaskKey === taskDragId;
                                     const exts = parseExts(act.tiposArchivosPermitidos);
 
                                     return (
@@ -1075,14 +1163,14 @@ export default function PlantillasPage() {
                                             e.preventDefault();
                                             handleDropEnSlot(card.kind, card.key, idx);
                                           }}
-                                          className={`rounded-lg transition-all ${
+                                          className={`rounded-lg transition-all duration-150 ${
                                             dropSlotHover === slotId
-                                              ? "flex h-8 items-center justify-center border border-dashed border-accent bg-accent/15 text-[11px] font-bold text-accent"
-                                              : "h-1.5"
+                                              ? "flex h-10 items-center justify-center border-2 border-dashed border-accent bg-accent/15 text-[11px] font-bold text-accent shadow-inner"
+                                              : "h-2"
                                           }`}
                                         >
                                           {dropSlotHover === slotId
-                                            ? `Soltar en orden ${idx + 1}`
+                                            ? `↕ Soltar en posición ${idx + 1}`
                                             : ""}
                                         </div>
 
@@ -1090,12 +1178,17 @@ export default function PlantillasPage() {
                                           data-task-row
                                           draggable={puedeEditar}
                                           onDragStart={() => {
+                                            setDraggingTaskKey(taskDragId);
                                             dragRef.current = {
                                               kind: "move",
                                               sourceKind: card.kind,
                                               sourceKey: card.key,
                                               taskIndex: idx,
                                             };
+                                          }}
+                                          onDragEnd={() => {
+                                            setDraggingTaskKey(null);
+                                            setDropSlotHover(null);
                                           }}
                                           onClick={() => {
                                             setActiveStudioRef({
@@ -1105,8 +1198,12 @@ export default function PlantillasPage() {
                                             setSelectedTaskIndex(idx);
                                             setSideTab("inspector");
                                           }}
-                                          className={`group flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 transition-all ${
-                                            isTaskSel
+                                          className={`group flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 transition-all duration-200 ${
+                                            isBeingDragged
+                                              ? "scale-[0.97] opacity-40 ring-2 ring-accent/60 border-accent"
+                                              : isTaskEdited
+                                              ? "border-emerald-400 bg-emerald-500/15 ring-2 ring-emerald-400/40 animate-pulse"
+                                              : isTaskSel
                                               ? "border-accent bg-accent/10 shadow-sm"
                                               : "border-line bg-paper-sunken/70 hover:border-dashed hover:border-sky-400 hover:bg-paper-sunken"
                                           }`}
@@ -1201,6 +1298,21 @@ export default function PlantillasPage() {
                                 </button>
 
                                 <div className="flex items-center gap-1.5">
+                                  {card.kind === "unsaved" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setUnsavedCards((prev) =>
+                                          prev.filter((u) => u.key !== card.key)
+                                        );
+                                        if (isRef) setActiveStudioRef(null);
+                                      }}
+                                      className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10"
+                                      title="Descartar"
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  )}
                                   {card.kind === "draft" && (
                                     <button
                                       type="button"
@@ -1215,13 +1327,10 @@ export default function PlantillasPage() {
                                       <Trash2 size={13} />
                                     </button>
                                   )}
-                                  {card.kind === "saved" && (
+                                  {(card.kind === "saved" || card.kind === "unsaved") && (
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        crearBorradorStudio(structuredClone(card.plantilla));
-                                        setMensaje("Copia guardada en Borradores.");
-                                      }}
+                                      onClick={() => moverABorrador(card.kind as "saved" | "unsaved", card.key)}
                                       className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-600 hover:bg-amber-500/20 dark:text-amber-300"
                                     >
                                       Borrador

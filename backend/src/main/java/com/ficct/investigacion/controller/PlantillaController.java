@@ -124,6 +124,9 @@ public class PlantillaController {
                     Eres el arquitecto de Plantillas Studio de FICCT.
                     Devuelve ÚNICAMENTE un JSON válido (sin markdown, sin ```json, sin explicaciones extra) con esta estructura exacta:
                     {
+                      "modo": "CREACION",
+                      "tituloEditado": false,
+                      "indicesEditados": [],
                       "titulo": "Nombre de la plantilla",
                       "descripcion": "Breve descripción opcional",
                       "actividades": [
@@ -143,14 +146,19 @@ public class PlantillaController {
                     }
 
                     REGLAS ESTRICTAS:
-                    1. Si `plantillaActual` no es null y el usuario pide agregar, insertar (ej. "después de Banner"), quitar, reordenar o editar tareas sobre ella, conserva TODAS las tareas existentes de `plantillaActual` e inserta/actualiza en la posición exacta solicitada respetando el orden secuencial.
-                    2. Formatos permitidos (`tiposArchivosPermitidos`):
+                    1. Si `plantillaActual` no es null y el usuario pide editarla (ej. "la tarea 4 debe ser de tipo pdf", "la primera y última tarea...", "cambia el título de la plantilla", "agrega una tarea después de Banner"):
+                       - Pon `"modo": "EDICION"`.
+                       - Conserva TODAS las demás tareas de `plantillaActual` intactas.
+                       - En `"indicesEditados"`, pon SOLO los índices base-0 de las tareas modificadas o recién insertadas (ej. tarea 4 -> `[3]`, primera y quinta -> `[0, 4]`).
+                       - Pon `"tituloEditado": true` SOLO si se cambió el título de la plantilla.
+                    2. Si `plantillaActual` es null o el usuario pide explícitamente crear una plantilla nueva/otra: pon `"modo": "CREACION"`.
+                    3. Formatos permitidos (`tiposArchivosPermitidos`):
                        - Si pide una extensión específica ("solo .png", "solo .pdf", "solo .docx"), coloca ÚNICAMENTE esa extensión.
                        - Si pide "foto" o "imagen" o "tipo foto" sin restringir a una extensión -> ".png, .jpg, .jpeg, .webp"
                        - Si pide "word" -> ".docx"
                        - Si pide "documento" o "pdf o word" (sin restringir a uno) -> ".pdf, .docx"
-                    3. NUNCA inventes fechas ni horas: si el usuario no especifica fechas exactas, deja `fechaHabilitacion`, `fechaEntrega` y `fechaLimite` en null.
-                    4. Analiza toda la instrucción completa aunque esté desordenada; no agregues ni quites tareas de las solicitadas y respeta el `titulo` pedido para el módulo y cada tarea.
+                    4. NUNCA inventes fechas ni horas: si el usuario no especifica fechas exactas, deja `fechaHabilitacion`, `fechaEntrega` y `fechaLimite` en null.
+                    5. Analiza toda la instrucción completa aunque esté desordenada; no agregues ni quites tareas de las solicitadas y respeta el `titulo` pedido para el módulo y cada tarea.
                     """;
 
             String userMsg = "plantillaActual=" + actualJson + "\nInstrucción del usuario: " + prompt;

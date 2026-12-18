@@ -119,10 +119,8 @@ public class PlantillaService {
     @Transactional
     public PlantillaDatos actualizar(Long id, PlantillaDatos datos) {
         PlantillaDefinicion plantilla = obtener(id);
-        String tituloAnterior = plantilla.getTitulo();
         aplicar(plantilla, datos);
         PlantillaDefinicion guardada = plantillas.save(plantilla);
-        sincronizarPlantillaActualizada(guardada, tituloAnterior);
         return toDatos(guardada);
     }
 
